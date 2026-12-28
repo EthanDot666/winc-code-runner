@@ -1,13 +1,15 @@
 package main
 
 import (
+	"sort"
 	"strings"
 	"unicode"
 )
 
 type Tok struct {
-	text string
-	line int
+	text   string
+	line   int
+	indent int
 }
 type Entry struct {
 	Line  int
@@ -19,9 +21,11 @@ func identPart(r rune) bool  { return identStart(r) || unicode.IsDigit(r) }
 
 // Tokenize structure without interpreting code in comments, multiline strings, string literals, or backticks.
 func lex(s string) []Tok {
-	r := []rune(s)
+	r := []rune(strings.TrimPrefix(s, "\ufeff"))
+	indents := lineIndents(r)
 	ts := []Tok{}
 	line := 1
+	emit := func(text string, ln int) { ts = append(ts, Tok{text, ln, indents[ln-1]}) }
 	for i := 0; i < len(r); {
 		c := r[i]
 		if c == '\n' {
@@ -59,30 +63,14 @@ func lex(s string) []Tok {
 			continue
 		}
 		if c == '"' {
-			triple := i+2 < len(r) && r[i+1] == '"' && r[i+2] == '"'
-			if triple {
-				i += 3
-			} else {
-				i++
-			}
-			for i < len(r) {
-				if r[i] == '\n' {
+			start, ln := i, line
+			i = skipScalaString(r, i, 0)
+			for _, v := range r[start:i] {
+				if v == '\n' {
 					line++
 				}
-				if triple && i+2 < len(r) && r[i] == '"' && r[i+1] == '"' && r[i+2] == '"' {
-					i += 3
-					break
-				}
-				if !triple && r[i] == '"' {
-					i++
-					break
-				}
-				if !triple && r[i] == '\\' && i+1 < len(r) {
-					i += 2
-				} else {
-					i++
-				}
 			}
+			emit("<literal>", ln)
 			continue
 		}
 		if c == '\'' { // A char literal, or Scala 2 symbol literal. Do not swallow the rest of the source.
@@ -94,6 +82,7 @@ func lex(s string) []Tok {
 			}
 			if j < len(r) && r[j] == '\'' {
 				i = j + 1
+				emit("<literal>", line)
 				continue
 			}
 			i++
@@ -110,7 +99,7 @@ func lex(s string) []Tok {
 			if i < len(r) && r[i] == '`' {
 				i++
 			}
-			ts = append(ts, Tok{"<backtick>", line})
+			emit("<backtick>", line)
 			continue
 		}
 		if identStart(c) {
@@ -118,11 +107,11 @@ func lex(s string) []Tok {
 			for j < len(r) && identPart(r[j]) {
 				j++
 			}
-			ts = append(ts, Tok{string(r[i:j]), line})
+			emit(string(r[i:j]), line)
 			i = j
 			continue
 		}
-		ts = append(ts, Tok{string(c), line})
+		emit(string(c), line)
 		i++
 	}
 	return ts
@@ -228,17 +217,18 @@ func mainSignature(t []Tok, i int) bool {
 		return false
 	}
 	if at(t, end+1) == ":" {
-		ret, _ := pathAt(t, end+2)
+		ret, next := pathAt(t, end+2)
 		if ret != "Unit" && ret != "scala.Unit" {
 			return false
 		}
+		return hasMethodBody(t, next)
 	}
-	return true
+	return hasMethodBody(t, end+1)
 }
 func directMain(t []Tok, start, end int) bool {
 	for i := start; i < end; i++ {
-		if at(t, i) == "{" {
-			i = closeAt(t, i, "{", "}")
+		if close := matchingClose(at(t, i)); close != "" {
+			i = closeAt(t, i, at(t, i), close)
 			continue
 		}
 		if mainSignature(t, i) {
@@ -268,6 +258,9 @@ func parseScope(t []Tok, start, end int, pkg string, out *[]Entry) {
 			}
 			if at(t, j) == "{" {
 				k := closeAt(t, j, "{", "}")
+				if k >= end {
+					return
+				}
 				parseScope(t, j+1, k, joinPath(pkg, name), out)
 				i = k + 1
 				continue
@@ -278,9 +271,15 @@ func parseScope(t []Tok, start, end int, pkg string, out *[]Entry) {
 			pkg = joinPath(pkg, name)
 			i = j
 			continue
+		case "@":
+			if e, next, ok := annotationMain(t, i, end, pkg); ok {
+				*out = append(*out, e)
+				i = next
+				continue
+			}
 		case "object":
 			name := at(t, i+1)
-			if !identifier(name) {
+			if !validScalaName(name, false) || !declarationStart(t, i) {
 				i++
 				continue
 			}
@@ -294,7 +293,7 @@ func parseScope(t []Tok, start, end int, pkg string, out *[]Entry) {
 					body = j
 					break
 				}
-				if v == ";" || v == "}" || declaration(v) {
+				if v == ";" || v == "}" || v == "@" || declaration(v) {
 					break
 				}
 				if v == "extends" || v == "with" {
@@ -311,7 +310,7 @@ func parseScope(t []Tok, start, end int, pkg string, out *[]Entry) {
 					j = closeAt(t, j, "[", "]") + 1
 					continue
 				}
-				// Scala 3 colon-body main definitions are deliberately unsupported in v0.1.
+				// A recognized Scala 3 template body is already normalized to virtual braces.
 				if v == ":" {
 					break
 				}
@@ -321,8 +320,13 @@ func parseScope(t []Tok, start, end int, pkg string, out *[]Entry) {
 			next := j
 			if body >= 0 {
 				k := closeAt(t, body, "{", "}")
+				if k >= end {
+					return
+				}
 				runnable = runnable || directMain(t, body+1, k)
 				next = k + 1
+			} else if at(t, j) == ":" {
+				runnable = false
 			}
 			if runnable && !isPrivate {
 				*out = append(*out, Entry{t[i].line, joinPath(pkg, name)})
@@ -332,24 +336,27 @@ func parseScope(t []Tok, start, end int, pkg string, out *[]Entry) {
 			}
 			i = next
 			continue
-		case "{":
-			i = closeAt(t, i, "{", "}") + 1
+		case "{", "(", "[":
+			i = closeAt(t, i, at(t, i), matchingClose(at(t, i))) + 1
 			continue
 		}
 		i++
 	}
 }
 func discover(s string) []Entry {
-	t := lex(s)
+	t := indentationTokens(lex(s))
 	out := []Entry{}
 	parseScope(t, 0, len(t), "", &out)
-	seen := map[string]bool{}
+	counts := map[string]int{}
+	for _, v := range out {
+		counts[v.Class]++
+	}
 	unique := []Entry{}
 	for _, v := range out {
-		if !seen[v.Class] {
-			seen[v.Class] = true
+		if counts[v.Class] == 1 {
 			unique = append(unique, v)
 		}
 	}
+	sort.SliceStable(unique, func(i, j int) bool { return unique[i].Line < unique[j].Line })
 	return unique
 }

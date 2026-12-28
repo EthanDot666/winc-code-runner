@@ -4,7 +4,7 @@
 
 ## 安装 / Installation
 
-从 Release 下载 `winc-code-runner-0.15.0.zip`，在 Winc 设置 → 插件 → 从 ZIP 安装。支持 Windows x64 与 Linux x64；外部编译器、解释器和 sbt 由用户自行安装并在 PATH 可见。插件不会下载工具，也不会随文件打开自动执行源代码。
+从 Release 下载 `winc-code-runner-0.16.0.zip`，在 Winc 设置 → 插件 → 从 ZIP 安装。支持 Windows x64 与 Linux x64；外部编译器、解释器和 sbt 由用户自行安装并在 PATH 可见。插件不会下载工具，也不会随文件打开自动执行源代码。
 
 原插件 `dot.sbt-file-run` 的内部 ID **刻意保留**，可原位更新 0.2.0，原有 sbt 子项目、参数、终端选择、UTF-8 设置保持原 key；显示名改为 Winc Code Runner，仓库名为 winc-code-runner。关闭旧的额外 Scala 运行插件可避免工具栏重复。安装时 Winc 会要求进程和文件权限，因为实际执行用户选择的语言工具并保存/读取源文件；权限不等于沙箱，**只运行你信任的代码与自定义命令**。
 
@@ -138,6 +138,28 @@ tool 是一个可执行文件名或路径，不是 shell 命令。0.9.0 的 tool
 
 停止及重运行使用 Winc 0.4.0 的 process-owned terminal handle，通过 `winc/killTerminal` 请求停止，不遍历或杀死其他应用进程。完成后释放句柄、保留 Winc 已完成输出；会话结束后不持久化命令历史。
 
+## Scala 3 入口（0.16.0）
+
+纯 sbt 模式保留 Scala 2 的 object/extends App 入口，并支持 Scala 3 常见缩进作用域、缩进 package/object 及顶层 `@main`。Run 和 Run + Args 位于 object 定义行或 @main 对应的 def 定义行（注解跨行时依然定位 def）。主类采用 package.方法名，而不是文件名或编译生成的 `File$package` 对象。
+
+```scala
+package demo:
+  object Generate:
+    def main(args: Array[String]): Unit =
+      println(args.mkString(" "))
+
+  @main
+  def simulate(name: String, cycles: Int): Unit =
+    println(s"$name $cycles")
+
+  @main def report(items: String*): Unit =
+    println(items.mkString(","))
+```
+
+三个入口分别对应 `demo.Generate`、`demo.simulate`、`demo.report`。支持 `@main`、`@scala.main`、`@_root_.scala.main` 的直接顶层定义，空参/无括号形式及单参数列表的 String、Boolean、Byte、Short、Int、Long、Float、Double 与末尾重复参数（参数原生解析由 Scala 3 完成）。采用安全普通 JVM 类名；暂不识别自定义 FromString 类型、默认参数、复杂签名、嵌套 @main、别名注解或无法确认的语法。过滤私有/嵌套、注释与含插值的字符串、明显非法签名、重复主类和过期源版本。识别仍是本地轻量词法扫描，不做语义类型检查，实际有效性由编译器最终决定。无需 Metals 或 Scala CLI。
+
+已在 Linux 实际使用 Scala 3.3.8 编译并运行十个 object/@main 生成主类；实际独立 sbt 1.12.0 Scala3 项目 discover 与 Winc 行级 Run/runMain 也核验 object、带类型的 @main、varargs 和空格参数。Windows x64 CI 核验真实原生 helper / 行标记和 argv、BOM/CRLF、受控 sbt launcher；不将其声称为 Windows 实际 Scala3 sbt 构建或 GUI 验证。
+
 ## 项目工具启动器与 sbt 专用 JDK（0.15.0）
 
 对于 Windows 手动安装 sbt 和 JDK 的用户，插件设置新增：
@@ -200,7 +222,7 @@ sbt 行级 Run、文件多入口、Discover、内置 sbt compile/test 及命名�
 
 ## Scala：纯 sbt 特殊模板
 
-在「Scala 执行策略」中选 Auto、Pure sbt runMain 或 Scala CLI。Auto 在当前工作区中寻找文件所属的最近 build.sbt；原有 Scala/sbt 项目继续自动获得行级 **Run** 与 **Run + Args** 标记。点击某个入口运行该入口；当前文件只有一个入口时顶部 Run 直接运行，有多个入口时出现原生 Windows 选择菜单（或可配置终端编号）。支持 Scala 顶层 object extends App、object 中标准 main(args: Array[String])；不是完整 Scala 编译器，不承诺所有宏/复杂语法、Scala 3 @main；实际编译仍由 sbt 完成。切换为 Scala CLI 或其他模板会关闭 sbt 标记。可用配置包括 sbt 子工程 ID、默认主程序参数、临时 Windows UTF-8、终端选择。测试源目录自动切换 Test / runMain。行级标记带源版本摘要，实际保存后若内容已改变，明确拒绝旧入口。
+在「Scala 执行策略」中选 Auto、Pure sbt runMain 或 Scala CLI。Auto 在当前工作区中寻找文件所属的最近 build.sbt；原有 Scala/sbt 项目继续自动获得行级 **Run** 与 **Run + Args** 标记。点击某个入口运行该入口；当前文件只有一个入口时顶部 Run 直接运行，有多个入口时出现原生 Windows 选择菜单（或可配置终端编号）。支持 Scala 2/3 顶层 object extends App、object 中标准 main(args: Array[String])，以及 0.16.0 支持的 Scala 3 缩进语法和顶层 @main；不是完整 Scala 编译器，不承诺所有宏、复杂语法或语义解析；实际编译仍由 sbt 完成。切换为 Scala CLI 或其他模板会关闭 sbt 标记。可用配置包括 sbt 子工程 ID、默认主程序参数、临时 Windows UTF-8、终端选择。测试源目录自动切换 Test / runMain。行级标记带源版本摘要，实际保存后若内容已改变，明确拒绝旧入口。
 
 ## 自定义执行器
 

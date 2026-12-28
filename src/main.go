@@ -165,7 +165,7 @@ func run() error {
 	launchers := launcherConfig{*sbtExecutable, *sbtJavaHome, *projectExecutables}
 	execution.summary = *summary && (*mode == "run" || *mode == "generic" || *mode == "project" || *mode == "discover" || *mode == "named-project")
 	if *version {
-		fmt.Println("Winc Code Runner 0.15.0")
+		fmt.Println("Winc Code Runner 0.16.0")
 		return nil
 	}
 	if *mode == "rpc" {
@@ -231,7 +231,7 @@ func run() error {
 		return configuredSbt(*root, command, *utf8Output, launchers)
 	}
 	if len(entries) == 0 {
-		return errors.New("No supported main entry found in this file. Expected top-level object extends App or object with def main(args: Array[String]).")
+		return errors.New("No supported main entry found in this file. Expected a supported top-level object extends App, object main(args: Array[String]), or Scala 3 @main method.")
 	}
 	pick := func(es []Entry) (int, bool) {
 		if !*terminal {

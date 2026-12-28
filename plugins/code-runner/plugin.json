@@ -5,7 +5,7 @@
   "id": "dot.sbt-file-run",
   "name": "%plugin.name%",
   "description": "%plugin.description%",
-  "version": "0.15.0",
+  "version": "0.16.0",
   "winc": ">=0.4.0",
   "license": "LicenseRef-MITNC-1.0",
   "platforms": [
@@ -591,24 +591,24 @@
     ],
     "binaries": {
       "linux-x64": {
-        "url": "https://github.com/EthanDot666/winc-code-runner/releases/download/v0.15.0/winc-code-runner-0.15.0-linux-x64.zip",
-        "size": 1637978,
-        "sha256": "f7188f8afc12ed03dd01e998761cdf77fb8d7b88b0eb6781ec59271f2f2f2bf9"
+        "url": "https://github.com/EthanDot666/winc-code-runner/releases/download/v0.16.0/winc-code-runner-0.16.0-linux-x64.zip",
+        "size": 1652187,
+        "sha256": "13c1dc1852c312331473a1d434d0e9944c098a589da8059f253575a1c060c4b1"
       },
       "windows-x64": {
-        "url": "https://github.com/EthanDot666/winc-code-runner/releases/download/v0.15.0/winc-code-runner-0.15.0-windows-x64.zip",
-        "size": 1705645,
-        "sha256": "44305c64a1f605860c78e6c0af6cd1dd2bab12c24b877e28264fba5907d953de"
+        "url": "https://github.com/EthanDot666/winc-code-runner/releases/download/v0.16.0/winc-code-runner-0.16.0-windows-x64.zip",
+        "size": 1718957,
+        "sha256": "babec5456d30638925c91c015798abb790a1f775ec262922d459830aa036285d"
       },
       "linux-arm64": {
-        "url": "https://github.com/EthanDot666/winc-code-runner/releases/download/v0.15.0/winc-code-runner-0.15.0-linux-arm64.zip",
-        "size": 1477093,
-        "sha256": "063ad5f3643eeb244f56fe88407cc61aba94b3720ca52b2c151a10d206205b33"
+        "url": "https://github.com/EthanDot666/winc-code-runner/releases/download/v0.16.0/winc-code-runner-0.16.0-linux-arm64.zip",
+        "size": 1487593,
+        "sha256": "2eb779075d9b066644c29f199a4e7a743b0a991cc80ac5ed86cb0a5237a9eb92"
       },
       "windows-arm64": {
-        "url": "https://github.com/EthanDot666/winc-code-runner/releases/download/v0.15.0/winc-code-runner-0.15.0-windows-arm64.zip",
-        "size": 1521584,
-        "sha256": "1d21a4cfc32ca17021e11015292cbaaadaaa8892421f3c98f88fb74b807cef2e"
+        "url": "https://github.com/EthanDot666/winc-code-runner/releases/download/v0.16.0/winc-code-runner-0.16.0-windows-arm64.zip",
+        "size": 1535257,
+        "sha256": "5ebc87cba486d1bb4a54767e02f6604b5e1715a5b3fc7c70338208a3c87066d2"
       }
     }
   }

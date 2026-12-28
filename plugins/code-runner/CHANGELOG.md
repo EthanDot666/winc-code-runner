@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.16.0 — Scala 3 indentation and top-level @main entries
+
+- Add conservative Scala3 indentation/package/object scope recognition while retaining Scala2 top-level App/main scanning and stale source guards.
+- Verified top-level @main, @scala.main and @_root_.scala.main class mapping, def line markers, simple basic/varargs signatures. Skip nested/private, comments/interpolated strings, unsupported and obviously invalid syntax, duplicate classes.
+- Actual Scala3.3.8 compiler/JVM ran all ten fixture entry classes on Linux; real isolated sbt1.12.0 Scala3 discoveredMainClasses and Winc line runMain exercised object, typed @main and varargs. Native Linux/Windows helper protocol and controlled sbt fixtures cover CRLF/BOM, Test / runMain, args, stale versions and false positives. Real Windows Scala compiler GUI/ConPTY not claimed.
+
 ## v0.15.0 — Explicit build-tool launchers and sbt-only JDK
 
 - Dedicated sbt executable/JDK path picker settings; blank preserves automatic PATH and inherited JAVA_HOME. All Scala line/file, discover, built-in sbt and named sbt tasks share selected launcher.
