@@ -374,8 +374,14 @@ func executePlan(steps [][]string, cwd string, in io.Reader, out, errOut io.Writ
 		command.Stdin = in
 		command.Stdout = out
 		command.Stderr = errOut
-		if forceUTF8 && (strings.EqualFold(filepath.Base(program), "java") || strings.EqualFold(filepath.Base(program), "java.exe")) {
-			command.Env = utf8Environment(os.Environ())
+		launcher := strings.TrimSuffix(strings.ToLower(filepath.Base(command.Path)), ".exe")
+		if launcher == "java" {
+			if forceUTF8 {
+				command.Env = utf8Environment(os.Environ())
+			}
+			warnJavaACP(argv[1:], errOut)
+		} else if runtime.GOOS == "windows" && forceUTF8 && pythonLauncher(filepath.Base(command.Path)) {
+			command.Env = pythonUTF8Environment(os.Environ())
 		}
 		fmt.Fprintln(out, "[Code Runner]", program)
 		if e := command.Run(); e != nil {

@@ -36,3 +36,25 @@ func TestUTF8Env(t *testing.T) {
 		t.Fatal(v)
 	}
 }
+
+func TestPythonUTF8EnvironmentScoped(t *testing.T) {
+	before := []string{"PATH=existing", "PYTHONUTF8=0", "pythonioencoding=cp1252", "OTHER=value"}
+	got := pythonUTF8Environment(before)
+	want := []string{"PATH=existing", "OTHER=value", "PYTHONUTF8=1", "PYTHONIOENCODING=utf-8"}
+	if strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Fatal(got)
+	}
+	if before[1] != "PYTHONUTF8=0" || before[2] != "pythonioencoding=cp1252" {
+		t.Fatal("input mutated")
+	}
+	for _, name := range []string{"python", "Python.EXE", "python3.exe", "python3.12.exe", "python3.13t.exe", "py.exe"} {
+		if !pythonLauncher(name) {
+			t.Fatal(name)
+		}
+	}
+	for _, name := range []string{"node.exe", "java.exe", "python-wrapper.exe", "pythonw.exe", "python...exe"} {
+		if pythonLauncher(name) {
+			t.Fatal(name)
+		}
+	}
+}

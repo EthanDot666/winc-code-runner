@@ -25,3 +25,5 @@ func executeProjectCommand(argv []string, cwd string, in io.Reader, out, errOut 
 	cmd.Stderr = errOut
 	return cmd.Run()
 }
+
+func warnJavaACP(_ []string, _ io.Writer) {}

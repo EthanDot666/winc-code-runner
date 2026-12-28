@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.10.1 — Native Windows verification and UTF-8 fix
+- Real Windows x64 CI runs the release helper and official pinned Winc 0.4.0 CLI.
+- Fix Python Windows redirected-stream Unicode output through child-only UTF-8 environment when enabled.
+- Warn on possible Java launcher loss of characters outside the Windows ANSI code page; do not change system locale or argument data.
+- Accurate generic error prefix; native Windows controlled BAT/stdio and tool tests.
+
 ## v0.10.0 — Ordered filename and workspace-relative template rules
 - Auto selects the first valid owner-configured filename/relative glob rule, including recursive ** and named templates.
 - Explicit fixed templates bypass rules; unmatched files retain existing extension and pure sbt strategies.

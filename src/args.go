@@ -88,3 +88,40 @@ func utf8Environment(input []string) []string {
 	options = strings.TrimSpace(options + " -Dfile.encoding=UTF-8 -Dsun.stdout.encoding=UTF-8 -Dsun.stderr.encoding=UTF-8 -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8")
 	return append(out, "JAVA_TOOL_OPTIONS="+options)
 }
+
+// Python chooses the Windows ANSI code page for redirected stdout/stderr
+// unless UTF-8 mode or PYTHONIOENCODING is explicit. Winc's code-page change
+// alone cannot cover redirected streams. Scope this to the selected child.
+func pythonUTF8Environment(input []string) []string {
+	out := make([]string, 0, len(input)+2)
+	for _, v := range input {
+		k, _, ok := strings.Cut(v, "=")
+		if ok && (strings.EqualFold(k, "PYTHONUTF8") || strings.EqualFold(k, "PYTHONIOENCODING")) {
+			continue
+		}
+		out = append(out, v)
+	}
+	return append(out, "PYTHONUTF8=1", "PYTHONIOENCODING=utf-8")
+}
+func pythonLauncher(name string) bool {
+	name = strings.TrimSuffix(strings.ToLower(name), ".exe")
+	if name == "python" || name == "py" {
+		return true
+	}
+	suffix, ok := strings.CutPrefix(name, "python")
+	if !ok || suffix == "" {
+		return false
+	}
+	suffix = strings.TrimSuffix(suffix, "t")
+	haveDigit := false
+	for _, r := range suffix {
+		if r >= '0' && r <= '9' {
+			haveDigit = true
+			continue
+		}
+		if r != '.' {
+			return false
+		}
+	}
+	return haveDigit
+}

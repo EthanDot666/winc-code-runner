@@ -4,7 +4,7 @@
 
 ## 安装 / Installation
 
-从 Release 下载 `winc-code-runner-0.10.0.zip`，在 Winc 设置 → 插件 → 从 ZIP 安装。支持 Windows x64 与 Linux x64；外部编译器、解释器和 sbt 由用户自行安装并在 PATH 可见。插件不会下载工具，也不会随文件打开自动执行源代码。
+从 Release 下载 `winc-code-runner-0.10.1.zip`，在 Winc 设置 → 插件 → 从 ZIP 安装。支持 Windows x64 与 Linux x64；外部编译器、解释器和 sbt 由用户自行安装并在 PATH 可见。插件不会下载工具，也不会随文件打开自动执行源代码。
 
 原插件 `dot.sbt-file-run` 的内部 ID **刻意保留**，可原位更新 0.2.0，原有 sbt 子项目、参数、终端选择、UTF-8 设置保持原 key；显示名改为 Winc Code Runner，仓库名为 winc-code-runner。关闭旧的额外 Scala 运行插件可避免工具栏重复。安装时 Winc 会要求进程和文件权限，因为实际执行用户选择的语言工具并保存/读取源文件；权限不等于沙箱，**只运行你信任的代码与自定义命令**。
 
@@ -155,3 +155,9 @@ tool 是一个可执行文件名或路径，不是 shell 命令。0.9.0 的 tool
 ## 数据处理及权限（Registry 准备）
 
 本插件读取当前已打开的本地 Scala 文档及工作区内明确选定的保存文件、构建标记和有限项目元数据；只在用户执行操作时启动本机命令。可选诊断默认关闭，只读取失败运行有限输出。历史仅在内存保留。选区和编译临时文件在本机临时目录创建，通常在退出时清除；强制终止可能残留。插件本身不向任何服务发送源代码、日志或遥测，也不会自动下载构建工具；用户主动运行的编译器、构建系统、脚本和程序可能按照它们自己的功能联网。Winc 自身的安装行为可能从 GitHub 下载 ZIP，使用 SHA-256 与字节数检验。进程和文件权限是执行、源文件读取和临时输出所需，不应被视为沙箱。社区市场仅支持 Winc 0.4.0 之后的版本；当前使用正式版 0.4.0 的用户请安装合并 x64 ZIP。尚未申请市场上架。
+
+## Windows x64 原生验收（0.10.1）
+
+GitHub 标准 Windows 2025 x64 runner 会直接运行同一 CI 发布 ZIP 中的 EXE，验证 Go 单测、JSON-RPC stdio、预装运行工具（Python/Node/Java/Go/GCC/G++/PowerShell/npm）和受控 sbt.bat/Maven wrapper。使用固定 SHA256 的官方 Winc 0.4.0 Windows x64 portable 执行 Native CLI 检查；不等价于真实 Winc GUI、交互式 ConPTY 或 ARM64 运行验证。
+
+Windows 重定向 stdout/stderr 时，Python 3.12 的默认 ANSI 编码可能无法打印中文：启用默认「Windows UTF-8 终端输出」后只给 Python 子进程设置 PYTHONUTF8=1 和 PYTHONIOENCODING=utf-8，不修改系统或其他语言的环境变量；关闭时保留原环境。Java 的 UTF-8 输出与 launcher 命令行参数编码是两个问题：某些 Windows JDK 会在 JVM 启动前将当前 ANSI 代码页无法表示的路径/参数替换为问号（例如英语系统 CP1252 中的中文）。插件检测到这种可能的丢失时给出提示，不改变系统区域设置、不替换用户参数；建议用 ASCII 路径/参数，或自行选择已实际验证支持所需 Unicode 的 JDK。真实 Java 失败用直接 java.exe 进行对照而不是假定是插件造成的。

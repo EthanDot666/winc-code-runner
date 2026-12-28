@@ -153,3 +153,45 @@ func executeProjectCommand(argv []string, cwd string, in io.Reader, out, errOut 
 	cmd.Stderr = errOut
 	return cmd.Run()
 }
+
+// Java launchers that decode command-line arguments through Windows ACP can
+// lose non-representable characters before the JVM starts. UTF-8 stdout
+// settings do not fix that. Warn only on actual lossy ACP conversion, without
+// mutating the command, Windows locale, JDK or environment for other tools.
+func warnJavaACP(args []string, out io.Writer) {
+	k32 := syscall.NewLazyDLL("kernel32.dll")
+	cp, _, _ := k32.NewProc("GetACP").Call()
+	if cp == 0 || cp == 65001 {
+		return
+	}
+	convert := k32.NewProc("WideCharToMultiByte")
+	for _, a := range args {
+		if a == "" {
+			continue
+		}
+		utf16, e := syscall.UTF16FromString(a)
+		if e != nil {
+			continue
+		}
+		// ASCII needs no conversion or temporary buffer.
+		nonASCII := false
+		for _, r := range utf16 {
+			if r > 127 {
+				nonASCII = true
+				break
+			}
+		}
+		if !nonASCII {
+			continue
+		}
+		buf := make([]byte, len(utf16)*4)
+		var defaultUsed int32
+		n, _, _ := convert.Call(cp, 0x400, uintptr(unsafe.Pointer(&utf16[0])), uintptr(len(utf16)), uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf)), 0, uintptr(unsafe.Pointer(&defaultUsed)))
+		runtime.KeepAlive(utf16)
+		runtime.KeepAlive(buf)
+		if n > 0 && defaultUsed != 0 {
+			fmt.Fprintf(out, "[Code Runner] Java launcher may lose characters not supported by Windows ANSI code page %d. Use an ASCII path/arguments or a JDK verified to preserve Unicode. UTF-8 output alone does not fix launcher arguments.\n", cp)
+			return
+		}
+	}
+}

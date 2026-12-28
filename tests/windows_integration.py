@@ -46,8 +46,10 @@ def child_env():
     for k in tuple(env):
         if k.upper() in {"PYTHONUTF8","PYTHONIOENCODING"}:env.pop(k)
     return env
+def raw_execute(params,env=None):
+    return subprocess.run(params["argv"],cwd=params["cwd"]["path"],env=env or child_env(),stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=120)
 def execute(params,env=None,expected=0):
-    q=subprocess.run(params["argv"],cwd=params["cwd"]["path"],env=env or child_env(),stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=120)
+    q=raw_execute(params,env)
     stdout=q.stdout.decode("utf-8",errors="strict")
     stderr=q.stderr.decode("utf-8",errors="replace")
     if expected==0:assert q.returncode==0,(q.returncode,stdout,stderr)
@@ -87,6 +89,11 @@ with tempfile.TemporaryDirectory(prefix="Winc runner ") as td:
             q=h.read("winc/openTerminal")["params"]
             assert q["save"]=="none"
             out,_=execute(q);assert "选区 中文" in out and "不运行" not in out,out
+        enc=fixture(root,"encoding.py","import sys;print('ENC='+sys.stdout.encoding)")
+        oldenv=child_env();oldenv.update(PYTHONUTF8="0",PYTHONIOENCODING="cp1252")
+        out,_=one_run(root,enc,{"forceUTF8":False},env=oldenv);assert "ENC=cp1252" in out,out
+        out,_=one_run(root,enc,{"forceUTF8":True},env=oldenv);assert "ENC=utf-8" in out,out
+        assert oldenv["PYTHONIOENCODING"]=="cp1252" and oldenv["PYTHONUTF8"]=="0"
     case("Python UTF-8 + Unicode/space file and exact argv including shell literals/empty token + selection",python_case)
     def node_case():
         p=fixture(root,"节点 空格.js","console.log('NODE 中文');console.log('ARGS='+JSON.stringify(process.argv.slice(2)));")
@@ -94,10 +101,47 @@ with tempfile.TemporaryDirectory(prefix="Winc runner ") as td:
         assert "NODE 中文" in out;assert_args(out,["two words","中文 参数","&literal"])
     case("Node",node_case,"node")
     def java_case():
-        p=fixture(root,"Main.java",'class Main {public static void main(String[] a){System.out.println("JAVA 中文|" + System.getProperty("probe")+"|"+a[0]);}}')
-        out,_=one_run(root,p,{"languageOverrides":json.dumps({"java":{"toolArgs":["-Dprobe=runtime value"],"args":'"中文 参数"'}})})
-        assert "JAVA 中文|runtime value|中文 参数" in out,out
-    case("Java UTF-8 and JVM flags",java_case,"java")
+        java=shutil.which("java")
+        version=subprocess.run([java,"-version"],stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=30)
+        print("Windows runner Java:",version.stdout.decode("utf-8",errors="replace").splitlines()[0])
+        source='class Main {public static void main(String[] a){System.out.println("JAVA 中文|" + System.getProperty("probe")+"|"+a[0]);}}'
+        ascii_file=fixture(ascii_root,"Main.java",source)
+        unicode_file=fixture(root,"Main.java",source)
+        # Native JDK must support source-file mode, UTF8 file/output and JVM flags
+        # in an ASCII path. Unicode launch arguments are tested independently.
+        settings={"languageOverrides":json.dumps({"java":{"toolArgs":["-Dprobe=runtime value"],"args":'"main value"'}})}
+        out,_=one_run(ascii_root,ascii_file,settings)
+        assert "JAVA 中文|runtime value|main value" in out,out
+        print("PASS Windows Java source-file mode, UTF8 output and JVM flags in ASCII/space path")
+        def compare_direct(file,cwd,arg,label):
+            argv=[java,"-Dprobe=runtime value",str(file),arg]
+            env=child_env()
+            env["JAVA_TOOL_OPTIONS"]=(env.get("JAVA_TOOL_OPTIONS","")+" -Dfile.encoding=UTF-8 -Dsun.stdout.encoding=UTF-8 -Dsun.stderr.encoding=UTF-8 -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8").strip()
+            direct=subprocess.run(argv,cwd=cwd,env=env,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=120)
+            via={"languageOverrides":json.dumps({"java":{"toolArgs":["-Dprobe=runtime value"],"args":json.dumps(arg,ensure_ascii=False)}})}
+            with WinHost(binary,cwd,via) as h:
+                action(h,file,"run");req=h.read("winc/openTerminal")["params"];actual=raw_execute(req)
+            d_out=direct.stdout.decode("utf-8",errors="replace");a_out=actual.stdout.decode("utf-8",errors="replace")
+            d_err=direct.stderr.decode("utf-8",errors="replace");a_err=actual.stderr.decode("utf-8",errors="replace")
+            expected="JAVA 中文|runtime value|"+arg
+            if direct.returncode==0 and expected in d_out:
+                assert actual.returncode==0 and expected in a_out,(actual.returncode,a_out,a_err)
+                print("PASS Windows Java direct/helper Unicode",label)
+            else:
+                # Only classify a known launcher encoding loss when the
+                # independent direct Java invocation reproduces exactly.
+                assert direct.returncode==actual.returncode,(direct.returncode,actual.returncode,d_err,a_err)
+                if direct.returncode:
+                    assert "Could not find or load main class" in d_err and "Could not find or load main class" in a_err,(d_err,a_err)
+                    assert "?" in d_err and "?" in a_err,(d_err,a_err)
+                else:
+                    line=next(x for x in d_out.splitlines() if x.startswith("JAVA "))
+                    assert line in a_out and line!=expected and "?" in line,(d_out,a_out)
+                assert "Java launcher may lose characters" in a_err,a_err
+                print("CONFIRMED JDK LIMITATION (direct java.exe reproduced same loss, helper warns):",label)
+        compare_direct(unicode_file,root,"main value","non-ACP source path")
+        compare_direct(ascii_file,ascii_root,"中文 参数","non-ACP main argument")
+    case("Java source-file UTF8/JVM flags and direct Unicode launcher comparison",java_case,"java")
     def go_case():
         p=fixture(root,"main.go",'package main\nimport ("encoding/json";"fmt";"os")\nfunc main(){b,_:=json.Marshal(os.Args[1:]);fmt.Println("GO 中文");fmt.Println("ARGS="+string(b))}')
         out,_=one_run(root,p,{"programArgs":'"two words" "中文 参数"'})

@@ -157,7 +157,7 @@ func run() error {
 	utf8Output := flag.Bool("utf8", true, "temporarily use UTF-8 on Windows")
 	flag.Parse()
 	if *version {
-		fmt.Println("Winc Code Runner 0.10.0")
+		fmt.Println("Winc Code Runner 0.10.1")
 		return nil
 	}
 	if *mode == "rpc" {
@@ -239,7 +239,7 @@ func run() error {
 }
 func main() {
 	if err := run(); err != nil {
-		fmt.Fprintln(os.Stderr, "[Code Runner/sbt]", err)
+		fmt.Fprintln(os.Stderr, "[Code Runner]", err)
 		os.Exit(1)
 	}
 }
