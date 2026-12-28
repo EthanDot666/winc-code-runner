@@ -113,51 +113,61 @@ func readExecutors(raw string) (executors, error) {
 	return m, nil
 }
 func (s runSettings) resolveProfile(root, file, requested string) (string, error) {
+	id, _, e := s.resolveProfileReason(root, file, requested)
+	return id, e
+}
+func (s runSettings) resolveProfileReason(root, file, requested string) (string, string, error) {
+	explicit := requested != ""
 	if requested == "" {
 		requested = s.DefaultProfile
 	}
 	if requested == "" {
 		requested = "auto"
 	}
-	if strings.HasPrefix(requested, "named:") {
-		return requested, nil
+	if strings.HasPrefix(requested, "named:") || validProfile(requested) && requested != "auto" {
+		reason := "Configured default template: " + requested
+		if explicit {
+			reason = "Explicit template: " + requested
+		}
+		return requested, reason, nil
 	}
 	if !validProfile(requested) {
-		return "", fmt.Errorf("unknown profile %q", requested)
+		return "", "", fmt.Errorf("unknown profile %q", requested)
 	}
-	if requested != "auto" {
-		return requested, nil
+	// First valid owner-defined filename/path rule wins ONLY in Auto mode.
+	if r, ok := s.fileRoute(root, file); ok {
+		return r.Template, r.reason(), nil
 	}
-	// Explicit per-extension override precedes built-ins, including Scala.
+	// Preserve the existing exact extension, Scala and fallback behavior.
 	m, e := readExecutors(s.CustomExecutors)
 	if e != nil {
-		return "", e
+		return "", "", e
 	}
 	if _, ok := m[fileExt(file)]; ok {
-		return "custom", nil
+		return "custom", "Auto: custom executor for ." + fileExt(file), nil
 	}
 	if fileExt(file) == "scala" || fileExt(file) == "sc" {
 		switch s.ScalaProfile {
 		case "scala-sbt":
-			return "scala-sbt", nil
+			return "scala-sbt", "Auto: configured Scala sbt strategy", nil
 		case "scala-cli":
-			return "scala-cli", nil
+			return "scala-cli", "Auto: configured Scala CLI strategy", nil
 		case "", "auto":
 			if fileExt(file) == "scala" && sbtRoot(root, file) != "" {
-				return "scala-sbt", nil
+				return "scala-sbt", "Auto: build.sbt found in workspace", nil
 			}
-			return "scala-cli", nil
+			return "scala-cli", "Auto: Scala file without sbt project", nil
 		default:
-			return "", fmt.Errorf("invalid Scala profile %q", s.ScalaProfile)
+			return "", "", fmt.Errorf("invalid Scala profile %q", s.ScalaProfile)
 		}
 	}
 	if id := extensionProfile[fileExt(file)]; id != "" {
-		return id, nil
+		return id, "Auto: built-in extension ." + fileExt(file), nil
 	}
 	if _, ok := m["*"]; ok {
-		return "custom", nil
+		return "custom", "Auto: wildcard custom executor", nil
 	}
-	return "", fmt.Errorf("no template for .%s; use Run with Template or configure a custom executor", fileExt(file))
+	return "", "", fmt.Errorf("no template for .%s; use Run with Template or configure a custom executor", fileExt(file))
 }
 func (s runSettings) cwd(root, file string) (string, error) {
 	switch s.WorkingDirectory {

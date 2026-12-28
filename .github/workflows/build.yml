@@ -39,6 +39,7 @@ jobs:
           python3 tests/template_integration.py bin/winc-code-runner
           python3 tests/config_integration.py bin/winc-code-runner
           python3 tests/tool_args_integration.py bin/winc-code-runner
+          python3 tests/file_rules_integration.py bin/winc-code-runner
           python3 tests/runner_integration.py bin/winc-code-runner
           python3 tests/project_integration.py bin/winc-code-runner
           python3 tests/diagnostic_integration.py bin/winc-code-runner

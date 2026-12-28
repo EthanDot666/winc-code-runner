@@ -24,6 +24,7 @@ type actionParams struct {
 }
 type fileAction struct {
 	Kind, File, Root, Profile, Args string
+	Reason                          string
 	Settings                        runSettings
 	Candidates                      []projectCommand
 	TerminalIDs                     []uint64
@@ -138,7 +139,7 @@ func (h *rpcHost) onAction(p actionParams) error {
 	return nil
 }
 func (h *rpcHost) askTemplateArgs(a fileAction, preview bool) error {
-	id, e := a.Settings.resolveProfile(a.Root, a.File, a.Profile)
+	id, reason, e := a.Settings.resolveProfileReason(a.Root, a.File, a.Profile)
 	if e != nil {
 		return h.notice("Code Runner: " + e.Error())
 	}
@@ -152,6 +153,7 @@ func (h *rpcHost) askTemplateArgs(a fileAction, preview bool) error {
 		}
 	}
 	a.Profile = id // lock the specific chosen plan through the one-time prompt
+	a.Reason = reason
 	a.Kind = "run-args"
 	title := "Code Runner · Program arguments / 本次主程序参数"
 	if preview {
@@ -287,9 +289,12 @@ func (h *rpcHost) fileResponse(a fileAction, e rpcEnvelope) error {
 	return nil
 }
 func (h *rpcHost) runFile(a fileAction, sel string) error {
-	id, e := a.Settings.resolveProfile(a.Root, a.File, a.Profile)
+	id, reason, e := a.Settings.resolveProfileReason(a.Root, a.File, a.Profile)
 	if e != nil {
 		return h.notice("Code Runner: " + e.Error())
+	}
+	if a.Reason == "" {
+		a.Reason = reason
 	}
 	title := "Run: " + filepath.Base(a.File)
 	argv := []string{h.executable}

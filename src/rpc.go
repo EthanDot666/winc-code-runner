@@ -45,6 +45,7 @@ type runSettings struct {
 	ProjectArgs        string `json:"projectArgs"`
 	LanguageOverrides  string `json:"languageOverrides"`
 	NamedTemplates     string `json:"namedTemplates"`
+	FileRules          string `json:"fileRules"`
 	CCompiler          string `json:"cCompiler"`
 	CPPCompiler        string `json:"cppCompiler"`
 	DiagnosticsEnabled bool   `json:"diagnosticsEnabled"`

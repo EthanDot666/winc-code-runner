@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.10.0 — Ordered filename and workspace-relative template rules
+- Auto selects the first valid owner-configured filename/relative glob rule, including recursive ** and named templates.
+- Explicit fixed templates bypass rules; unmatched files retain existing extension and pure sbt strategies.
+- Preview explains exact selection reason, tool checks report each invalid/matched/shadowed rule, and matching is bounded lexical comparison with no scans or execution.
+
 ## v0.9.0 — Compiler/runtime argv and temporary template args
 - Separate built-in language toolArgs (pre-source compiler/runtime flags) from program args, with correct Go/Scala CLI and PowerShell ordering.
 - Explicit Run Template + Args and Preview Template + Args native flows, effective per-template defaults, cancel-safe.

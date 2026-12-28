@@ -30,6 +30,10 @@ Feishu goal announced at 20:50 UTC+08. Separate explicit native preview-template
 
 Goal announced via Feishu at approximately 20:57 UTC+08. Independent per-language toolArgs native token array; flags before source (after Go/Scala CLI command, before PowerShell -File), program args only after source/compiled program, no shell. Run Template + Args and Preview Template + Args native chains, per-template prefill, cancel is inert and preview uses same validated plan. Real Python runtime -X dev, GCC define and include path containing spaces, C++20 standard, Java JVM property, exact historical rerun, controlled pure sbt run and preview verified. Existing settings and action IDs retained. Four-platform reproducible registry runtime archives and combined stable archive, CI validation required before release.
 
-## Proposed next round — Flexible file-based matching (not started)
+## 2026-12-28 Round 8 — Flexible file-based matching (v0.10.0)
 
-Add explicit owner-defined filename/path glob to template routing similar to Code Runner executorMapByGlob (e.g. *.test.js, Makefile, project subfolders). Ordered deterministic priority, relative workspace boundaries, preview explains selected rule, invalid patterns diagnosed independently, no file scan or automatic execution. Preserve existing extension/default/sbt rules and stable Winc compatibility. Announce before beginning.
+Feishu goal announced at 21:05 UTC+08. Ordered settings-only file rules select built-in/named profiles in Auto, bounded filename and relative ** glob matching (no directory scanning), normalized slash, reject escaping/absolute/dot paths; matching and preview explain exact selection reason and precedence. Invalid entries are individually diagnosed and skipped; pure sbt default/line markers preserved except explicitly matched valid override; settings refresh markers and clear history. Actual native RPC test routes named commands, verifies previews/cancel do not execute, extension fallback, explicit fixed override, and Scala marker behavior. Four-architecture CI and reproducible release requirements remain.
+
+## Proposed next round — Project task run and preview parity (not started)
+
+Add Run Project + Args and Preview Project [+ Args] with native picker and temporary project-specific arguments, Make target and wrapper context, precise command/cwd preview without starting tools, keep project flags distinct from file/main args and sbt special behavior. Preserve terminal ownership and complete stable CI. Announce before beginning.

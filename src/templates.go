@@ -223,6 +223,7 @@ func (h *rpcHost) previewGeneric(a fileAction, cwd, id string, steps [][]string,
 		return h.notice(e.Error())
 	}
 	rows := previewRows("Template", id)
+	rows = append(rows, previewRows("Selection reason", a.Reason)...)
 	rows = append(rows, previewRows("Working directory", cwd)...)
 	for i, argv := range plan {
 		var b bytes.Buffer
@@ -256,7 +257,9 @@ func (h *rpcHost) previewSbt(a fileAction) error {
 	if len(entries) == 0 {
 		return h.notice("Code Runner: no Scala main entry.")
 	}
-	rows := previewRows("Working directory", cwd)
+	rows := previewRows("Template", "scala-sbt")
+	rows = append(rows, previewRows("Selection reason", a.Reason)...)
+	rows = append(rows, previewRows("Working directory", cwd)...)
 	for _, entry := range entries {
 		rows = append(rows, previewRows("sbt entry", composeRunMain(task, entry.Class, args))...)
 		if len(rows) > 150 {

@@ -4,7 +4,7 @@
 
 ## 安装 / Installation
 
-从 Release 下载 `winc-code-runner-0.9.0.zip`，在 Winc 设置 → 插件 → 从 ZIP 安装。支持 Windows x64 与 Linux x64；外部编译器、解释器和 sbt 由用户自行安装并在 PATH 可见。插件不会下载工具，也不会随文件打开自动执行源代码。
+从 Release 下载 `winc-code-runner-0.10.0.zip`，在 Winc 设置 → 插件 → 从 ZIP 安装。支持 Windows x64 与 Linux x64；外部编译器、解释器和 sbt 由用户自行安装并在 PATH 可见。插件不会下载工具，也不会随文件打开自动执行源代码。
 
 原插件 `dot.sbt-file-run` 的内部 ID **刻意保留**，可原位更新 0.2.0，原有 sbt 子项目、参数、终端选择、UTF-8 设置保持原 key；显示名改为 Winc Code Runner，仓库名为 winc-code-runner。关闭旧的额外 Scala 运行插件可避免工具栏重复。安装时 Winc 会要求进程和文件权限，因为实际执行用户选择的语言工具并保存/读取源文件；权限不等于沙箱，**只运行你信任的代码与自定义命令**。
 
@@ -24,6 +24,22 @@
 - **探测本机工具**（右键菜单）：检查 PATH 是否能找到解释器、编译器及项目工具，可查看实际路径；不运行版本检测命令或安装工具，发现工具不等于其运行环境完整。0.8.0 还逐项展示语言覆盖、命名模板和自定义扩展中的每个执行步骤、实际路径、配置错误；AVAILABLE 仅指路径探测通过，GENERATED 表示前一步应生成临时输出，DEFERRED 表示需具体源文件，UNSUPPORTED 表示通用 Windows 批处理不支持，MISSING 表示工具未找到。仅读取显式设置、PATH 和工作区内已有构建标记/脚本路径，不启动任何工具或 wrapper。错误项独立报告；有效命名模板和语言覆盖不因另一项的错误而隐藏。
 - **Show sbt Main Classes**：Scala 文件的右键菜单，与 `show Compile / discoveredMainClasses` 一样。
 - 通过 Winc 的「主进程 action」原生启动程序，支持自行绑定快捷键；默认不占用 Vim 或编辑器快捷键。
+
+## 按文件名 / 路径自动选模板（0.10.0）
+
+在插件设置中的「文件匹配模板」填入有序 JSON 数组（最多 64 条、总计 32 KiB）。在 Auto 模式时，首条有效且匹配的规则确定该文件运行模板；也可指向命名模板，例如：
+
+```json
+[
+  {"glob": "*.test.js", "template": "named:JS Test"},
+  {"glob": "src/**/Special.scala", "template": "scala-cli"},
+  {"glob": "./Makefile", "template": "named:Makefile"}
+]
+```
+
+- 无斜杠的 glob 只匹配文件名（包括任意子目录）；`./` 开头或含斜杠的 glob 匹配工作区相对路径，`**` 作为整段表示零个或多个目录层级，`*` 与 `?` 只在一个路径段内匹配。Windows 的反斜杠会归一为正斜杠；Windows 忽略大小写，Linux 区分大小写。没有打开工作区时，只以当前文件目录为范围。绝对路径、`..`、空段不允许；不枚举文件，也不会自动执行。
+- 优先级：**显式本次或默认固定模板 → Auto 首条有效文件规则 → 旧自定义扩展名 → 旧 Scala sbt/Scala CLI 及其他内置扩展名 → 通配自定义执行器**。若 Scala 文件有 build.sbt 且无有效明确规则覆盖，仍保持纯 sbt 的运行和行标记。注意宽泛 `**` 也可能明确覆盖 Scala，不希望改变 Scala 时不要写泛匹配。
+- 规则可用内置模板 ID（不能是递归的 Auto）或 `named:名称`。无效规则跳过，避免损坏其他匹配与 sbt 默认行为。右键「探测本机工具」会分别报告每条配置错误、FIRST MATCH (Auto)、SHADOWED 或 READY；「Preview Run / Preview Template [+ Args]」明确显示实际选择原因及 argv。修改设置后 Scala 行标记刷新，旧运行历史按原逻辑清除。
 
 ## 内置模板
 

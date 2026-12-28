@@ -325,6 +325,7 @@ func (h *rpcHost) checkTools(p actionParams) error {
 		}
 	}
 
+	items = append(items, s.fileRuleRows(root, file)...)
 	// Validate every map entry, including invalid names or unsupported ids that
 	// never appear among built-ins. One bad record never hides healthy siblings.
 	for _, group := range []struct {
