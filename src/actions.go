@@ -88,8 +88,11 @@ func (h *rpcHost) onAction(p actionParams) error {
 	case "run-project", "run-project-args", "preview-project", "preview-project-args":
 		a.ProjectMode = p.Action
 		a.Candidates = projectCandidates(root, file)
+		if h.root != "" {
+			a.Candidates = append(a.Candidates, a.Settings.namedProjectCandidates(h.root)...)
+		}
 		if len(a.Candidates) == 0 {
-			return h.notice("Code Runner: no supported project build file near the current source within the workspace.")
+			return h.notice("Code Runner: no supported project build file or configured custom task in the workspace.")
 		}
 		items := []map[string]string{}
 		for _, c := range a.Candidates {
@@ -225,6 +228,9 @@ func (h *rpcHost) fileResponse(a fileAction, e rpcEnvelope) error {
 			return nil
 		}
 		c := a.Candidates[*r.Index]
+		if c.Tool == "named-project-error" {
+			return h.notice("Code Runner: " + c.Detail)
+		}
 		if c.Tool == "make" && c.Task == "prompt" {
 			a.ProjectChoice = c
 			return h.askProjectInput(a, "project-target", "Make · target / 目标", "", "test")
@@ -241,12 +247,16 @@ func (h *rpcHost) fileResponse(a fileAction, e rpcEnvelope) error {
 		c.Task = strings.TrimSpace(*r.Value)
 		c.Label = "Make · " + c.Task
 		return h.beginProjectChoice(a, c)
-	case "project-flags", "project-tail", "project-sbt":
+	case "project-named-args", "project-flags", "project-tail", "project-sbt":
 		var r struct {
 			Value *string `json:"value"`
 		}
 		if json.Unmarshal(e.Result, &r) != nil || r.Value == nil {
 			return nil
+		}
+		if a.Kind == "project-named-args" {
+			a.ProjectOptions.Args = *r.Value
+			return h.runNamedProjectChoice(a)
 		}
 		if a.Kind == "project-sbt" {
 			if strings.TrimSpace(*r.Value) != "" {
@@ -404,6 +414,18 @@ func (h *rpcHost) askProjectInput(a fileAction, kind, title, value, hint string)
 	return e
 }
 func (h *rpcHost) beginProjectChoice(a fileAction, c projectCommand) error {
+	if c.Tool == namedProjectTool {
+		t, e := a.Settings.namedProject(c.Task)
+		if e != nil {
+			return h.notice("Code Runner: " + e.Error())
+		}
+		a.ProjectChoice = c
+		a.ProjectOptions = projectOptions{Args: t.Args}
+		if projectTemporary(a.ProjectMode) {
+			return h.askProjectInput(a, "project-named-args", "Custom project task arguments / 本次自定义任务参数", t.Args, "\"argument with spaces\"")
+		}
+		return h.runNamedProjectChoice(a)
+	}
 	options, e := a.Settings.projectOptions(c)
 	if e != nil {
 		return h.notice("Code Runner: " + e.Error())

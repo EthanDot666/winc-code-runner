@@ -331,6 +331,30 @@ func (h *rpcHost) checkTools(p actionParams) error {
 	}
 
 	items = append(items, s.projectConfigRows()...)
+	for _, c := range s.namedProjectCandidates(h.root) {
+		if c.Tool == "named-project-error" {
+			items = append(items, toolRow(c.Label, c.Detail))
+			continue
+		}
+		t, e := s.namedProject(c.Task)
+		if e != nil {
+			items = append(items, toolRow(c.Label+" · CONFIG ERROR", e.Error()))
+			continue
+		}
+		dir, steps, e := namedProjectPlan(h.root, t, t.Args)
+		if e != nil {
+			items = append(items, toolRow(c.Label+" · CONFIG ERROR", e.Error()))
+			continue
+		}
+		for i, step := range steps {
+			state, detail := toolStatus(step.Argv[0], dir)
+			if step.Alias != "" {
+				state = "AVAILABLE"
+				detail = step.Argv[0]
+			}
+			items = append(items, toolRow(fmt.Sprintf("%s · step %d · %s", c.Label, i+1, state), detail))
+		}
+	}
 	items = append(items, s.fileRuleRows(root, file)...)
 	// Validate every map entry, including invalid names or unsupported ids that
 	// never appear among built-ins. One bad record never hides healthy siblings.

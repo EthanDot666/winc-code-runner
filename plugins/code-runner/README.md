@@ -4,7 +4,7 @@
 
 ## 安装 / Installation
 
-从 Release 下载 `winc-code-runner-0.13.0.zip`，在 Winc 设置 → 插件 → 从 ZIP 安装。支持 Windows x64 与 Linux x64；外部编译器、解释器和 sbt 由用户自行安装并在 PATH 可见。插件不会下载工具，也不会随文件打开自动执行源代码。
+从 Release 下载 `winc-code-runner-0.14.0.zip`，在 Winc 设置 → 插件 → 从 ZIP 安装。支持 Windows x64 与 Linux x64；外部编译器、解释器和 sbt 由用户自行安装并在 PATH 可见。插件不会下载工具，也不会随文件打开自动执行源代码。
 
 原插件 `dot.sbt-file-run` 的内部 ID **刻意保留**，可原位更新 0.2.0，原有 sbt 子项目、参数、终端选择、UTF-8 设置保持原 key；显示名改为 Winc Code Runner，仓库名为 winc-code-runner。关闭旧的额外 Scala 运行插件可避免工具栏重复。安装时 Winc 会要求进程和文件权限，因为实际执行用户选择的语言工具并保存/读取源文件；权限不等于沙箱，**只运行你信任的代码与自定义命令**。
 
@@ -137,6 +137,35 @@ tool 是一个可执行文件名或路径，不是 shell 命令。0.9.0 的 tool
 优先级为全局项目参数 → 工具 → 具体任务，Maven/Gradle wrapper 继承对应基础工具后再应用自身配置。未知字段或无效任务可在「探测本机工具」分项诊断，其他工具不受影响。Windows 原生 BAT/CMD 项目命令在终端启动前及 helper 内均严格检查参数，不在预览中执行 wrapper。检测到 wrapper 时明确标注执行项目自带脚本；仅选择你信任的项目和脚本。Windows npm/Gradle/Maven 批处理仅在明确定义的项目模板中使用受限引号规则，不接受 cmd 展开、控制或歧义元字符；从 0.10.1 起，Windows x64 CI 已原生验证真实 npm.cmd、受控 sbt.bat/Maven wrapper 和参数安全拒绝；后续还验证 Gradle/Cargo 受控 wrapper。并不代表实际 Maven/Gradle/Cargo 工程的完整构建。
 
 停止及重运行使用 Winc 0.4.0 的 process-owned terminal handle，通过 `winc/killTerminal` 请求停止，不遍历或杀死其他应用进程。完成后释放句柄、保留 Winc 已完成输出；会话结束后不持久化命令历史。
+
+## 命名自定义项目任务（0.14.0）
+
+打开本地工作区即可使用 **Project ▾**、**Run Project + Args**、**Preview Project [+ Args]**，无需打开 Scala 或其他源文件。将下面内容填入插件设置 **命名自定义项目任务 / Named project tasks JSON** 后，菜单会出现 `Custom · Generate and check`，与既有 Cargo/npm/sbt 等项目工具并列。任务由用户设置提供，不自动从仓库文件导入或启动。
+
+```json
+{
+  "Generate and check": {
+    "directory": ".",
+    "steps": [
+      ["sbt", "Compile / runMain demo.Main"],
+      ["python", "scripts/report.py", "--workspace", "${workspace}", "${args}"]
+    ],
+    "args": "--format json"
+  },
+  "Check project": {
+    "directory": "scripts",
+    "steps": [["python", "check.py", "${args}"]],
+    "args": ""
+  }
+}
+```
+
+- 每项最多 8 个步骤，数组中的每个元素都是独立 argv token；不拼接为 shell 命令。步骤按顺序执行，首个失败即停止后续步骤，并保留直接启动器的退出码。原生 Stop/历史重跑/可选结果摘要均可用。
+- `directory` 默认为工作区根目录，指定时必须为工作区内已经存在的相对目录，禁止绝对路径、`..`、逃逸的符号链接；支持空格和 Unicode。
+- 项目任务只识别 `${workspace}`（工作区根目录）、`${cwd}`（任务目录）、独立 token `${args}`（参数列表），不依赖源文件或编译临时文件。默认 args 由该任务自己的配置提供，不继承文件参数或内置项目工具 flags。使用 + Args 可临时替换；非空参数没有 `${args}` 位置会报错，避免悄悄丢失。
+- 预览显示实际目录和每一步 argv，不执行、不创建文件；任意取消都不会启动任务。探测本机工具仅检查配置与工具路径，生成于先前步骤的可执行程序可能在检查时尚不存在。
+- 精确工具名 `sbt`、`npm`、`mvn`、`gradle` 使用已支持的项目工具启动器（包括 Windows 安全批处理包装）；sbt 必须是一个完整的输入任务字符串，Windows 批处理参数仍拒绝可能引起 shell 扩展的字符。任意其他 Windows BAT/CMD 不自动解释，选用原生工具或明确配置受信任的解释器。
+- 自定义任务是用户明确允许执行的本机程序，并非进程沙箱；仅配置自己信任的脚本及工具。多步骤可以读写其他位置或联网，由所调用程序决定。可选诊断不会猜测任意自定义任务的输出格式。
 
 ## 运行结果与耗时（0.13.0）
 

@@ -159,13 +159,18 @@ func run() error {
 	utf8Output := flag.Bool("utf8", true, "temporarily use UTF-8 on Windows")
 	summary := flag.Bool("summary", false, "show command completion status and elapsed time")
 	flag.Parse()
-	execution.summary = *summary && (*mode == "run" || *mode == "generic" || *mode == "project" || *mode == "discover")
+	execution.summary = *summary && (*mode == "run" || *mode == "generic" || *mode == "project" || *mode == "discover" || *mode == "named-project")
 	if *version {
-		fmt.Println("Winc Code Runner 0.13.0")
+		fmt.Println("Winc Code Runner 0.14.0")
 		return nil
 	}
 	if *mode == "rpc" {
 		return serveRPC(os.Stdin, os.Stdout)
+	}
+	if *mode == "named-project" {
+		restore := configureConsoleUTF8(*utf8Output)
+		defer restore()
+		return runNamedProject(*root, *projectTask, *executors, *programArgs, *utf8Output)
 	}
 	if *mode == "project" {
 		restore := configureConsoleUTF8(*utf8Output)

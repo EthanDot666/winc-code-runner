@@ -44,6 +44,7 @@ type runSettings struct {
 	CustomExecutors      string `json:"customExecutors"`
 	ProjectArgs          string `json:"projectArgs"`
 	ProjectToolArgs      string `json:"projectToolArgs"`
+	NamedProjectTasks    string `json:"namedProjectTasks"`
 	ProjectOverrides     string `json:"projectOverrides"`
 	LanguageOverrides    string `json:"languageOverrides"`
 	NamedTemplates       string `json:"namedTemplates"`

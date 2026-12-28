@@ -81,7 +81,17 @@ func configureConsoleUTF8(enabled bool) func() {
 }
 func executeSbt(root, task string, utf8Output bool) error {
 	if exe, err := exec.LookPath("sbt.exe"); err == nil {
-		cmd := exec.Command(exe, task)
+		return executeSbtPath(root, exe, task, utf8Output)
+	}
+	bat, err := exec.LookPath("sbt.bat")
+	if err != nil {
+		return fmt.Errorf("sbt.bat not found on PATH: %w", err)
+	}
+	return executeSbtPath(root, bat, task, utf8Output)
+}
+func executeSbtPath(root, path, task string, utf8Output bool) error {
+	if strings.EqualFold(filepath.Ext(path), ".exe") {
+		cmd := exec.Command(path, task)
 		cmd.Dir = root
 		if utf8Output {
 			cmd.Env = utf8Environment(os.Environ())
@@ -91,11 +101,7 @@ func executeSbt(root, task string, utf8Output bool) error {
 		cmd.Stderr = os.Stderr
 		return runTracked(cmd)
 	}
-	bat, err := exec.LookPath("sbt.bat")
-	if err != nil {
-		return fmt.Errorf("sbt.bat not found on PATH: %w", err)
-	}
-	bat, err = filepath.Abs(bat)
+	bat, err := filepath.Abs(path)
 	if err != nil {
 		return err
 	}

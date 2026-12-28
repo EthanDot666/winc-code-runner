@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.14.0 — User-defined multi-step project tasks
+
+- Named project tasks come exclusively from user plugin settings; no current source file or repository task config required. The existing native Project and Preview/+Args pickers expose them.
+- Workspace-relative existing cwd, symlink/escape checks, explicit argv and project-only placeholders, per-task defaults and temporary override, exact rerun, fail-fast and owned Stop.
+- Known sbt/npm/Maven/Gradle launcher aliases supported; arbitrary Windows batch commands are not implicitly executed.
+- Native Linux/Windows integration tests use actual multi-step Python, real npm, controlled sbt wrapper and actual owned process tree termination. Preview and cancellation are inert; no source or output persistence.
+
 ## v0.13.0 — Exact launcher exit status and execution timing
 
 - Preserve direct child exit codes across file, Scala sbt and project tasks; Linux signal exits use the conventional 128+signal code. No conflation with nested build tools or scripts.
