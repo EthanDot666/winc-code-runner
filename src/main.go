@@ -20,11 +20,13 @@ var safeProject = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]*$`)
 var safeClass = regexp.MustCompile(`^[A-Za-z_$][A-Za-z0-9_$]*(\.[A-Za-z_$][A-Za-z0-9_$]*)*$`)
 
 func taskFor(root, file, project string) (string, error) {
+	return taskForScope(root, file, project, "")
+}
+func taskForScope(root, file, project, scope string) (string, error) {
 	if root == "" || file == "" || !filepath.IsAbs(root) || !filepath.IsAbs(file) {
 		return "", errors.New("open a saved Scala file in an sbt project")
 	}
-	info, err := os.Stat(filepath.Join(root, "build.sbt"))
-	if err != nil || !info.Mode().IsRegular() {
+	if !safeRegular(root, filepath.Join(root, "build.sbt")) {
 		return "", errors.New("no build.sbt in opened project root")
 	}
 	r, err := filepath.Rel(root, file)
@@ -34,21 +36,14 @@ func taskFor(root, file, project string) (string, error) {
 	if strings.ToLower(filepath.Ext(file)) != ".scala" {
 		return "", errors.New("current file must be a .scala file")
 	}
-	if project != "" && !safeProject.MatchString(project) {
+	if !validSbtProjectID(project) {
 		return "", errors.New("invalid sbt subproject id")
 	}
-	task := "Compile / runMain"
-	parts := strings.Split(filepath.ToSlash(r), "/")
-	for i := 0; i+1 < len(parts); i++ {
-		if parts[i] == "src" && parts[i+1] == "test" {
-			task = "Test / runMain"
-			break
-		}
+	selected, e := sbtScopeFor(root, file, scope)
+	if e != nil {
+		return "", e
 	}
-	if project != "" {
-		task = project + " / " + task
-	}
-	return task, nil
+	return (sbtRoute{ProjectID: project, Scope: selected}).qualified("runMain"), nil
 }
 
 // Resolve source symlinks before opening the saved file; an input outside the
@@ -147,6 +142,7 @@ func run() error {
 	file := flag.String("file", "", "current source file")
 	root := flag.String("root", "", "opened sbt project root")
 	project := flag.String("project", "", "optional sbt subproject ID")
+	sbtScope := flag.String("scope", "", "explicit sbt scope (Compile or Test, default auto)")
 	terminal := flag.Bool("terminal", false, "force numbered selection instead of Windows popup")
 	version := flag.Bool("version", false, "show version")
 	profileID := flag.String("profile", "", "generic or project runner template")
@@ -165,7 +161,7 @@ func run() error {
 	launchers := launcherConfig{*sbtExecutable, *sbtJavaHome, *projectExecutables}
 	execution.summary = *summary && (*mode == "run" || *mode == "generic" || *mode == "project" || *mode == "discover" || *mode == "named-project")
 	if *version {
-		fmt.Println("Winc Code Runner 0.16.0")
+		fmt.Println("Winc Code Runner 0.17.0")
 		return nil
 	}
 	if *mode == "rpc" {
@@ -179,15 +175,19 @@ func run() error {
 	if *mode == "project" {
 		restore := configureConsoleUTF8(*utf8Output)
 		defer restore()
-		return runProject(*root, *cwd, *profileID, *projectTask, *projectFlags, *programArgs, *utf8Output, launchers)
+		return runProject(*root, *cwd, *profileID, *projectTask, *projectFlags, *programArgs, *utf8Output, *project, *sbtScope, launchers)
 	}
 	if *mode == "discover" {
-		if !filepath.IsAbs(*root) {
-			return errors.New("invalid sbt root")
+		if !filepath.IsAbs(*root) || !safeRegular(*root, filepath.Join(*root, "build.sbt")) || !validSbtProjectID(*project) {
+			return errors.New("invalid sbt build root or project ID")
+		}
+		scope, e := sbtScopeFor(*root, *root, *sbtScope)
+		if e != nil {
+			return e
 		}
 		restore := configureConsoleUTF8(*utf8Output)
 		defer restore()
-		return configuredSbt(*root, "show Compile / discoveredMainClasses", *utf8Output, launchers)
+		return configuredSbt(*root, "show "+(sbtRoute{ProjectID: *project, Scope: scope}).qualified("discoveredMainClasses"), *utf8Output, launchers)
 	}
 	if *mode == "generic" {
 		restore := configureConsoleUTF8(*utf8Output)
@@ -203,7 +203,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	task, err := taskFor(*root, *file, *project)
+	task, err := taskForScope(*root, *file, *project, *sbtScope)
 	if err != nil {
 		return err
 	}

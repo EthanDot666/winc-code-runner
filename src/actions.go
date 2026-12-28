@@ -58,7 +58,7 @@ func (h *rpcHost) onAction(p actionParams) error {
 		return h.checkTools(p)
 
 	}
-	if isProjectAction(p.Action) && p.Context.Path == "" && h.root != "" {
+	if (isProjectAction(p.Action) || p.Action == "discover") && p.Context.Path == "" && h.root != "" {
 		p.Context.Path = h.root
 	}
 	if !isLocal(p.Context.Path, p.Context.Remote) {
@@ -88,6 +88,15 @@ func (h *rpcHost) onAction(p actionParams) error {
 	case "run-project", "run-project-args", "preview-project", "preview-project-args":
 		a.ProjectMode = p.Action
 		a.Candidates = projectCandidates(root, file, a.Settings.launchers())
+		for i, c := range a.Candidates {
+			if c.Tool == "sbt" {
+				if r, e := a.Settings.sbtRoute(root, file); e != nil {
+					a.Candidates[i].Detail = clipText(a.Candidates[i].Detail+" · "+e.Error(), 195)
+				} else if task, e := r.projectTask(c.Task); e == nil {
+					a.Candidates[i].Detail = clipText(task+" · "+r.Reason+" · "+a.Candidates[i].Detail, 195)
+				}
+			}
+		}
 		if h.root != "" {
 			a.Candidates = append(a.Candidates, a.Settings.namedProjectCandidates(h.root)...)
 		}
@@ -143,11 +152,11 @@ func (h *rpcHost) onAction(p actionParams) error {
 		}
 		return e
 	case "discover":
-		r := sbtRoot(root, file)
-		if r == "" {
-			return h.notice("Code Runner: no build.sbt in this workspace.")
+		r, e := a.Settings.sbtRoute(root, file)
+		if e != nil {
+			return h.notice("Code Runner: " + e.Error())
 		}
-		return h.openRun([]string{h.executable, "--mode=discover", "--root", r, "--utf8=" + strconv.FormatBool(a.Settings.ForceUTF8)}, r, "sbt: discoveredMainClasses", "all")
+		return h.openRun([]string{h.executable, "--mode=discover", "--root", r.Root, "--project=" + r.ProjectID, "--scope=" + r.Scope, "--utf8=" + strconv.FormatBool(a.Settings.ForceUTF8)}, r.Root, "sbt: discoveredMainClasses", "all")
 	}
 	return nil
 }
@@ -345,14 +354,18 @@ func (h *rpcHost) runFile(a fileAction, sel string) error {
 		if sel != "" {
 			return h.notice("Code Runner: sbt needs a saved Scala main class; selection runs are not supported.")
 		}
-		cwd = sbtRoot(a.Root, a.File)
-		if _, e = taskFor(cwd, a.File, a.Settings.ProjectID); e != nil {
+		route, e := a.Settings.sbtRoute(a.Root, a.File)
+		if e != nil {
+			return h.notice("Code Runner/sbt: " + e.Error())
+		}
+		cwd = route.Root
+		if _, e = taskForScope(cwd, a.File, route.ProjectID, route.Scope); e != nil {
 			return h.notice("Code Runner/sbt: " + e.Error())
 		}
 		if _, e = parseProgramArgs(a.Args); e != nil {
 			return h.notice("Code Runner/sbt: " + e.Error())
 		}
-		argv = append(argv, "--mode=run", "--file", a.File, "--root", cwd, "--project="+a.Settings.ProjectID, "--args="+a.Args, "--terminal="+strconv.FormatBool(a.Settings.TerminalChoice), "--utf8="+strconv.FormatBool(a.Settings.ForceUTF8))
+		argv = append(argv, "--mode=run", "--file", a.File, "--root", cwd, "--project="+route.ProjectID, "--scope="+route.Scope, "--args="+a.Args, "--terminal="+strconv.FormatBool(a.Settings.TerminalChoice), "--utf8="+strconv.FormatBool(a.Settings.ForceUTF8))
 		title = "sbt: " + filepath.Base(a.File)
 	} else {
 		if sel != "" && !supportedSelection(id) {
@@ -454,6 +467,21 @@ func (h *rpcHost) runPreparedProject(a fileAction) error {
 	if e != nil {
 		return h.notice("Code Runner: " + e.Error())
 	}
+	var route sbtRoute
+	if c.Tool == "sbt" {
+		route, e = a.Settings.sbtRoute(a.Root, a.File)
+		if e != nil {
+			return h.notice("Code Runner/sbt: " + e.Error())
+		}
+		if route.Root != c.Dir {
+			return h.notice("Code Runner: sbt build root changed; select the task again.")
+		}
+		task, e := route.projectTask(c.Task)
+		if e != nil {
+			return h.notice(e.Error())
+		}
+		plan[1] = task
+	}
 	if projectPreview(a.ProjectMode) {
 		rows := previewRows("Project tool", c.Tool)
 		rows = append(rows, previewRows("Task", c.Label)...)
@@ -461,6 +489,7 @@ func (h *rpcHost) runPreparedProject(a fileAction) error {
 		rows = append(rows, previewRows("Project argv", jsonArgv(plan))...)
 		if c.Tool == "sbt" {
 			rows = append(rows, a.Settings.launchers().sbtRows()...)
+			rows = append(rows, previewRows("sbt target selection", route.Reason+" · "+sbtProjectLabel(route.ProjectID)+" / "+route.Scope)...)
 		}
 		if len(rows) > 150 {
 			return h.notice("Code Runner: project preview too long.")
@@ -468,5 +497,8 @@ func (h *rpcHost) runPreparedProject(a fileAction) error {
 		return h.preview(a, rows)
 	}
 	argv := []string{h.executable, "--mode=project", "--root", a.Root, "--cwd", c.Dir, "--profile=" + c.Tool, "--project-task=" + c.Task, "--project-flags=" + v.Flags, "--args=" + v.Args, "--utf8=" + strconv.FormatBool(a.Settings.ForceUTF8)}
+	if c.Tool == "sbt" {
+		argv = append(argv, "--project="+route.ProjectID, "--scope="+route.Scope)
+	}
 	return h.openRun(argv, c.Dir, c.Label, "all")
 }

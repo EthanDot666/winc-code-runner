@@ -4,7 +4,7 @@
 
 ## 安装 / Installation
 
-从 Release 下载 `winc-code-runner-0.16.0.zip`，在 Winc 设置 → 插件 → 从 ZIP 安装。支持 Windows x64 与 Linux x64；外部编译器、解释器和 sbt 由用户自行安装并在 PATH 可见。插件不会下载工具，也不会随文件打开自动执行源代码。
+从 Release 下载 `winc-code-runner-0.17.0.zip`，在 Winc 设置 → 插件 → 从 ZIP 安装。支持 Windows x64 与 Linux x64；外部编译器、解释器和 sbt 由用户自行安装并在 PATH 可见。插件不会下载工具，也不会随文件打开自动执行源代码。
 
 原插件 `dot.sbt-file-run` 的内部 ID **刻意保留**，可原位更新 0.2.0，原有 sbt 子项目、参数、终端选择、UTF-8 设置保持原 key；显示名改为 Winc Code Runner，仓库名为 winc-code-runner。关闭旧的额外 Scala 运行插件可避免工具栏重复。安装时 Winc 会要求进程和文件权限，因为实际执行用户选择的语言工具并保存/读取源文件；权限不等于沙箱，**只运行你信任的代码与自定义命令**。
 
@@ -137,6 +137,26 @@ tool 是一个可执行文件名或路径，不是 shell 命令。0.9.0 的 tool
 优先级为全局项目参数 → 工具 → 具体任务，Maven/Gradle wrapper 继承对应基础工具后再应用自身配置。未知字段或无效任务可在「探测本机工具」分项诊断，其他工具不受影响。Windows 原生 BAT/CMD 项目命令在终端启动前及 helper 内均严格检查参数，不在预览中执行 wrapper。检测到 wrapper 时明确标注执行项目自带脚本；仅选择你信任的项目和脚本。Windows npm/Gradle/Maven 批处理仅在明确定义的项目模板中使用受限引号规则，不接受 cmd 展开、控制或歧义元字符；从 0.10.1 起，Windows x64 CI 已原生验证真实 npm.cmd、受控 sbt.bat/Maven wrapper 和参数安全拒绝；后续还验证 Gradle/Cargo 受控 wrapper。并不代表实际 Maven/Gradle/Cargo 工程的完整构建。
 
 停止及重运行使用 Winc 0.4.0 的 process-owned terminal handle，通过 `winc/killTerminal` 请求停止，不遍历或杀死其他应用进程。完成后释放句柄、保留 Winc 已完成输出；会话结束后不持久化命令历史。
+
+## sbt 多子工程路径映射（0.17.0）
+
+对于一个 `build.sbt` 管理多个子工程的工作区，可以在插件设置 **sbt 子工程路径映射 / sbt subproject path rules** 中明确设置归属，避免多个模块都定义同名 `demo.Main` 时误运行另一模块。例：
+
+```json
+[
+  {"glob": "modules/core/src/test/**", "projectId": "core", "scope": "Test"},
+  {"glob": "modules/core/**", "projectId": "core"},
+  {"glob": "modules/sim/**", "projectId": "sim"},
+  {"glob": "custom-test/**", "projectId": "sim", "scope": "Test"}
+]
+```
+
+- glob 始终相对于当前打开的**工作区根目录**，按顺序选第一条匹配；支持整段 `**`、普通通配和 Windows 路径分隔符。匹配目录或文件，不扫描工程目录，不解析或执行 `build.sbt` 来猜测 ID。用户填写实际的 sbt project ID。
+- 没有规则命中时沿用原有全局 **sbt 子工程 ID**；全局留空使用最近 build.sbt 的根项目。规则可显式填写 `"projectId": ""` 覆盖全局 ID、选择该 build 根。规则仍在最近有效 build.sbt 所在目录运行；独立嵌套 build 不会被强制合并。根项目可能按自身 sbt 聚合设置执行子工程，插件不猜测其语义。
+- `scope` 可省略（auto：路径包含 `src/test` 选 Test，否则 Compile），也可显式指定 Compile/Test；用于文件 Run、行 Run/Run + Args、Discover；项目 compile 编译相应 scope，项目 test 始终为该子工程 Test 测试。如 `sim / Test / runMain demo.Main`。
+- 标记悬浮、Preview Run/Project、项目菜单和只读工具检查显示所选子工程、scope、命中原因；改变映射或最近 build root 会使旧行标记失效。历史仍复用原有执行快照，设置变更清理旧历史。
+- 规则 JSON 错误、非法 glob/ID/scope 阻止映射式 sbt 运行，而不是悄悄回退到可能含同名入口的项目；不安全的最近 build.sbt（例如逃逸符号链接）不会转向祖先或隐式 Scala CLI。命名自定义任务中用户已经明确写出的 sbt 输入任务不自动改写。
+- 本机使用实际 sbt1.12.0、Scala2.12.21 的两模块工程（含空格目录）、相同全名 Main/TestEntry，分别真实运行四个入口，验证 Discover 隔离及 Test compile。Windows/Linux CI 验证原生 helper 路由、协议及受控 sbt launcher，不宣称 Windows sbt 实际编译、GUI/ConPTY 验证。
 
 ## Scala 3 入口（0.16.0）
 

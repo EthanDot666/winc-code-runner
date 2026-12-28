@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.17.0 — Explicit multi-module sbt project routing
+
+- Ordered user workspace-relative globs select sbt project ID and auto/Compile/Test source scope. Unmatched path preserves global projectId; empty ID explicitly selects build root. No repository build parsing/guessing.
+- Shared target for line/file Run and Discover, built-in project compile/test and preview. Tooltip and tool checks show target and first-match reason. Changing route invalidates old line markers. Invalid rule mapping or unsafe nearest build fails closed rather than selecting a wrong same-named class.
+- Actual isolated sbt1.12.0 Scala2.12.21 multi-module build ran four duplicate fully qualified Compile/Test classes correctly, plus isolated Discover and Test compile. Native Linux/Windows CI verifies controlled launcher routing, fallback, explicit root/scope, stale route, malformed config and previous features.
+
 ## v0.16.0 — Scala 3 indentation and top-level @main entries
 
 - Add conservative Scala3 indentation/package/object scope recognition while retaining Scala2 top-level App/main scanning and stale source guards.

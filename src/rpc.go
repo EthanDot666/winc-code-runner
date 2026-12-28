@@ -36,6 +36,7 @@ type runSettings struct {
 	SbtExecutable        string `json:"sbtExecutable"`
 	SbtJavaHome          string `json:"sbtJavaHome"`
 	ProjectExecutables   string `json:"projectExecutables"`
+	SbtProjectRules      string `json:"sbtProjectRules"`
 	ProjectID            string `json:"projectId"`
 	ProgramArgs          string `json:"programArgs"`
 	ForceUTF8            bool   `json:"forceUTF8"`
@@ -112,6 +113,7 @@ type decoration struct {
 type choice struct {
 	Entry    Entry
 	WithArgs bool
+	Route    sbtRoute
 }
 type docState struct {
 	path     string
@@ -183,7 +185,7 @@ func (h *rpcHost) decorations(id uint64, d *docState) error {
 	items := []decoration{}
 	if d.valid && len(d.text) <= maxSource {
 		if h.isSbt(d.path) {
-			if _, err := taskFor(sbtRoot(h.root, d.path), d.path, ""); err == nil {
+			if route, err := h.settings.sbtRoute(h.root, d.path); err == nil {
 				entries := entriesFor(d.text)
 				// Cap the number while maintaining deterministic, unique revision-bound IDs.
 				if len(entries) > 2000 {
@@ -193,6 +195,7 @@ func (h *rpcHost) decorations(id uint64, d *docState) error {
 				for _, e := range entries {
 					perLine[e.Line]++
 				}
+				routeHash := sourceHash(route.Root + "\x00" + route.ProjectID + "\x00" + route.Scope + "\x00" + route.Reason)
 				for i, e := range entries {
 					for _, a := range []bool{false, true} {
 						label, icon := "Run", "winc:run"
@@ -202,9 +205,9 @@ func (h *rpcHost) decorations(id uint64, d *docState) error {
 						if perLine[e.Line] > 1 {
 							label += " " + e.Class
 						}
-						key := fmt.Sprintf("%d:%d:%d:%t", id, d.revision, i, a)
-						d.choices[key] = choice{Entry: e, WithArgs: a}
-						items = append(items, decoration{Line: e.Line, Text: label, Icon: icon, ID: key, Tooltip: label + " " + e.Class + " (sbt)", Color: "accent"})
+						key := fmt.Sprintf("%d:%d:%d:%t:%s", id, d.revision, i, a, routeHash[:16])
+						d.choices[key] = choice{Entry: e, WithArgs: a, Route: route}
+						items = append(items, decoration{Line: e.Line, Text: label, Icon: icon, ID: key, Tooltip: label + " " + e.Class + " (sbt " + sbtProjectLabel(route.ProjectID) + " / " + route.Scope + ")", Color: "accent"})
 					}
 				}
 			}
@@ -337,7 +340,7 @@ func (h *rpcHost) lookup(p clickParams) (*docState, choice, bool) {
 	if !h.isSbt(d.path) {
 		return nil, choice{}, false
 	}
-	if _, err := taskFor(sbtRoot(h.root, d.path), d.path, h.settings.ProjectID); err != nil {
+	if route, err := h.settings.sbtRoute(h.root, d.path); err != nil || route != c.Route {
 		return nil, choice{}, false
 	}
 	return d, c, true
@@ -352,8 +355,8 @@ func (h *rpcHost) launch(p clickParams, args string) error {
 	}
 	// Launch the same bundled native helper through Winc's terminal. It checks
 	// the selected main and saved source digest again AFTER Winc saves documents.
-	root := sbtRoot(h.root, d.path)
-	argv := []string{h.executable, "--mode=run", "--file", d.path, "--root", root, "--project=" + h.settings.ProjectID, "--entry=" + c.Entry.Class, "--line=" + strconv.Itoa(c.Entry.Line), "--source-sha256=" + sourceHash(d.text), "--args=" + args, "--utf8=" + strconv.FormatBool(h.settings.ForceUTF8)}
+	root := c.Route.Root
+	argv := []string{h.executable, "--mode=run", "--file", d.path, "--root", root, "--project=" + c.Route.ProjectID, "--scope=" + c.Route.Scope, "--entry=" + c.Entry.Class, "--line=" + strconv.Itoa(c.Entry.Line), "--source-sha256=" + sourceHash(d.text), "--args=" + args, "--utf8=" + strconv.FormatBool(h.settings.ForceUTF8)}
 	return h.openRun(argv, root, "sbt: "+c.Entry.Class, "all")
 }
 func (h *rpcHost) onClick(p clickParams) error {

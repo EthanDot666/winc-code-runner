@@ -53,26 +53,35 @@ func validProfile(id string) bool {
 
 // Only search upwards as far as the explicitly opened workspace; the old
 // project-root behavior is preserved for line markers and sbt runMain.
-func sbtRoot(root, file string) string {
-	if root == "" {
-		return ""
+func sbtBuildRoot(root, file string) (string, error) {
+	if !filepath.IsAbs(root) || !filepath.IsAbs(file) || !underRoot(root, file) {
+		return "", nil
 	}
-	if !filepath.IsAbs(root) || !filepath.IsAbs(file) {
-		return ""
+	dir := file
+	if st, e := os.Stat(file); e != nil || !st.IsDir() {
+		dir = filepath.Dir(file)
 	}
-	rel, err := filepath.Rel(root, file)
-	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-		return ""
-	}
-	for dir := filepath.Dir(file); ; dir = filepath.Dir(dir) {
-		if st, err := os.Stat(filepath.Join(dir, "build.sbt")); err == nil && st.Mode().IsRegular() {
-			return dir
+	root = filepath.Clean(root)
+	for depth := 0; depth < 64 && underRoot(root, dir); depth++ {
+		marker := filepath.Join(dir, "build.sbt")
+		// A nearest but unsafe/broken marker must not be ignored in favor
+		// of an ancestor project that might have the same class name.
+		if _, e := os.Lstat(marker); e == nil {
+			if !safeRegular(root, marker) || !safeRegular(dir, marker) {
+				return "", errors.New("nearest build.sbt is not a safe regular source inside the workspace/build root")
+			}
+			return dir, nil
+		} else if !os.IsNotExist(e) {
+			return "", fmt.Errorf("cannot inspect nearest sbt build marker: %w", e)
 		}
 		if dir == root || filepath.Dir(dir) == dir {
-			return ""
+			break
 		}
+		dir = filepath.Dir(dir)
 	}
+	return "", nil
 }
+func sbtRoot(root, file string) string { r, _ := sbtBuildRoot(root, file); return r }
 
 // Commands supplied by the owner in plugin settings: extension -> list of
 // argv vectors. No auto configuration from files opened by the editor.
@@ -153,8 +162,14 @@ func (s runSettings) resolveProfileReason(root, file, requested string) (string,
 		case "scala-cli":
 			return "scala-cli", "Auto: configured Scala CLI strategy", nil
 		case "", "auto":
-			if fileExt(file) == "scala" && sbtRoot(root, file) != "" {
-				return "scala-sbt", "Auto: build.sbt found in workspace", nil
+			if fileExt(file) == "scala" {
+				build, e := sbtBuildRoot(root, file)
+				if e != nil {
+					return "", "", e
+				}
+				if build != "" {
+					return "scala-sbt", "Auto: build.sbt found in workspace", nil
+				}
 			}
 			return "scala-cli", "Auto: Scala file without sbt project", nil
 		default:

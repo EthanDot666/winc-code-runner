@@ -338,7 +338,7 @@ func projectPlanWithFlags(workspace, dir, kind, task string, flags, extra []stri
 	}
 	return argv, nil
 }
-func runProject(workspace, dir, kind, task, rawFlags, raw string, utf8 bool, configs ...launcherConfig) error {
+func runProject(workspace, dir, kind, task, rawFlags, raw string, utf8 bool, projectID, scope string, configs ...launcherConfig) error {
 	flags, e := parseGenericArgs(rawFlags)
 	if e != nil {
 		return e
@@ -358,7 +358,18 @@ func runProject(workspace, dir, kind, task, rawFlags, raw string, utf8 bool, con
 		if e != nil {
 			return e
 		}
-		return executeSbtPath(dir, argv[0], task, utf8, home)
+		if !validSbtProjectID(projectID) {
+			return errors.New("invalid sbt project ID")
+		}
+		resolved, e := sbtScopeFor(dir, dir, scope)
+		if e != nil {
+			return e
+		}
+		qualified, e := (sbtRoute{ProjectID: projectID, Scope: resolved}).projectTask(task)
+		if e != nil {
+			return e
+		}
+		return executeSbtPath(dir, argv[0], qualified, utf8, home)
 	}
 	return executeProjectCommand(argv, dir, os.Stdin, os.Stdout, os.Stderr, utf8)
 }

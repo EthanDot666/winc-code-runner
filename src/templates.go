@@ -241,8 +241,12 @@ func (h *rpcHost) previewGeneric(a fileAction, cwd, id string, steps [][]string,
 	return h.preview(a, rows)
 }
 func (h *rpcHost) previewSbt(a fileAction) error {
-	cwd := sbtRoot(a.Root, a.File)
-	task, e := taskFor(cwd, a.File, a.Settings.ProjectID)
+	route, e := a.Settings.sbtRoute(a.Root, a.File)
+	if e != nil {
+		return h.notice(e.Error())
+	}
+	cwd := route.Root
+	task, e := taskForScope(cwd, a.File, route.ProjectID, route.Scope)
 	if e != nil {
 		return h.notice(e.Error())
 	}
@@ -262,6 +266,7 @@ func (h *rpcHost) previewSbt(a fileAction) error {
 	}
 	rows := previewRows("Template", "scala-sbt")
 	rows = append(rows, previewRows("Selection reason", a.Reason)...)
+	rows = append(rows, previewRows("sbt target selection", route.Reason+" · "+sbtProjectLabel(route.ProjectID)+" / "+route.Scope)...)
 	rows = append(rows, previewRows("Working directory", cwd)...)
 	rows = append(rows, a.Settings.launchers().sbtRows()...)
 	for _, entry := range entries {
