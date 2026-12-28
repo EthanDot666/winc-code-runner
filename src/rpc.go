@@ -43,6 +43,10 @@ type runSettings struct {
 	CustomDirectory    string `json:"customDirectory"`
 	CustomExecutors    string `json:"customExecutors"`
 	ProjectArgs        string `json:"projectArgs"`
+	LanguageOverrides  string `json:"languageOverrides"`
+	NamedTemplates     string `json:"namedTemplates"`
+	CCompiler          string `json:"cCompiler"`
+	CPPCompiler        string `json:"cppCompiler"`
 	DiagnosticsEnabled bool   `json:"diagnosticsEnabled"`
 }
 

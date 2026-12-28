@@ -119,6 +119,9 @@ func (s runSettings) resolveProfile(root, file, requested string) (string, error
 	if requested == "" {
 		requested = "auto"
 	}
+	if strings.HasPrefix(requested, "named:") {
+		return requested, nil
+	}
 	if !validProfile(requested) {
 		return "", fmt.Errorf("unknown profile %q", requested)
 	}
@@ -414,24 +417,9 @@ func runGeneric(root, file, cwd, profileID, rawArgs, customJSON, selection64 str
 			return e
 		}
 	}
-	var steps [][]string
-	if profileID == "custom" {
-		m, e := readExecutors(customJSON)
-		if e != nil {
-			return e
-		}
-		steps = m[fileExt(original)]
-		if len(steps) == 0 {
-			steps = m["*"]
-		}
-		if len(steps) == 0 {
-			return errors.New("no custom executor for this extension")
-		}
-	} else {
-		steps, e = builtInPlan(profileID, selection64 != "")
-		if e != nil {
-			return e
-		}
+	steps, e := genericSteps(profileID, original, customJSON, selection64 != "")
+	if e != nil {
+		return e
 	}
 	output := filepath.Join(temp, "program")
 	if runtime.GOOS == "windows" {

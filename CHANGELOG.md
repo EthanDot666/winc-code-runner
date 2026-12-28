@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.6.0 — Per-language settings and read-only execution preview
+- Select gcc/clang and g++/clang++; override each built-in tool, default args and cwd.
+- Named multi-step native argv templates in the Winc picker; preserve extension defaults and sbt.
+- Preview current default template command and cwd; show saved Scala main tasks without starting any process.
+- Temporary args input inherits the language default; history retains exact prepared command.
+
 ## v0.5.0 — Bounded session history and native error navigation (2026-12-28)
 - Session-only last 20 runs (256 KiB budget), exact history rerun, clear history, workspace/settings invalidation.
 - Opt-in failed-run diagnostics, read only most recent supported failure (128 KiB output maximum); bounded source validation.

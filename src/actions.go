@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -32,6 +33,7 @@ type fileAction struct {
 	Errors                          []runDiagnostic
 	ErrorRoot                       string
 	ErrorSequence                   uint64
+	TemplateIDs                     []profile
 }
 
 func (h *rpcHost) onAction(p actionParams) error {
@@ -60,6 +62,13 @@ func (h *rpcHost) onAction(p actionParams) error {
 				continue
 			}
 			value := profileTool(profile.ID)
+			if profile.ID != "scala-sbt" {
+				if steps, _, e := h.settings.configuredPlan(profile.ID, "", false); e == nil {
+					value, _ = exec.LookPath(steps[0][0])
+				} else {
+					return h.notice(e.Error())
+				}
+			}
 			label := profile.Label + " · AVAILABLE"
 			if value == "" {
 				label = profile.Label + " · MISSING"
@@ -107,7 +116,7 @@ func (h *rpcHost) onAction(p actionParams) error {
 		return h.notice("Code Runner: finish the current choice first.")
 	}
 	switch p.Action {
-	case "run":
+	case "run", "preview-run":
 		return h.runFile(a, "")
 	case "run-project":
 		a.Candidates = projectCandidates(root, file)
@@ -124,6 +133,11 @@ func (h *rpcHost) onAction(p actionParams) error {
 		}
 		return e
 	case "run-args":
+		if id, e := a.Settings.resolveProfile(a.Root, a.File, a.Profile); e == nil && id != "scala-sbt" {
+			if _, v, e := a.Settings.configuredPlan(id, a.File, false); e == nil && v.Args != nil {
+				a.Args = *v.Args
+			}
+		}
 		id, e := h.request("winc/showInput", map[string]any{"title": "Code Runner · Program arguments / 本次参数", "value": a.Args, "placeholder": "--name \"two words\""})
 		if e == nil {
 			h.filePending[id] = a
@@ -131,7 +145,12 @@ func (h *rpcHost) onAction(p actionParams) error {
 		return e
 	case "run-template":
 		items := []map[string]string{}
-		for _, p := range profiles {
+		choices, err := a.Settings.templateChoices()
+		if err != nil {
+			return h.notice(err.Error())
+		}
+		a.TemplateIDs = choices
+		for _, p := range choices {
 			items = append(items, map[string]string{"label": p.Label, "detail": p.Detail})
 		}
 		id, e := h.request("winc/showPick", map[string]any{"title": "Code Runner · Run with Template / 选用运行模板", "items": items})
@@ -158,7 +177,7 @@ func (h *rpcHost) fileResponse(a fileAction, e rpcEnvelope) error {
 	if len(e.Error) > 0 && string(e.Error) != "null" {
 		return h.notice("Code Runner: Winc could not complete the requested action.")
 	}
-	if a.Kind == "tools" {
+	if a.Kind == "tools" || a.Kind == "preview-result" {
 		return nil
 	}
 	if a.Kind == "stop-picker" {
@@ -236,10 +255,10 @@ func (h *rpcHost) fileResponse(a fileAction, e rpcEnvelope) error {
 		var r struct {
 			Index *int `json:"index"`
 		}
-		if json.Unmarshal(e.Result, &r) != nil || r.Index == nil || *r.Index < 0 || *r.Index >= len(profiles) {
+		if json.Unmarshal(e.Result, &r) != nil || r.Index == nil || *r.Index < 0 || *r.Index >= len(a.TemplateIDs) {
 			return nil
 		}
-		a.Profile = profiles[*r.Index].ID
+		a.Profile = a.TemplateIDs[*r.Index].ID
 		return h.runFile(a, "")
 	case "run-selection":
 		var r struct {
@@ -273,6 +292,9 @@ func (h *rpcHost) runFile(a fileAction, sel string) error {
 	cwd := a.Root
 	save := "all"
 	if id == "scala-sbt" {
+		if a.Kind == "preview-run" {
+			return h.previewSbt(a)
+		}
 		if sel != "" {
 			return h.notice("Code Runner: sbt needs a saved Scala main class; selection runs are not supported.")
 		}
@@ -289,38 +311,31 @@ func (h *rpcHost) runFile(a fileAction, sel string) error {
 		if sel != "" && !supportedSelection(id) {
 			return h.notice("Code Runner: this template requires a whole file; use Run instead.")
 		}
-		cwd, e = a.Settings.cwd(a.Root, a.File)
+		steps, override, e := a.Settings.configuredPlan(id, a.File, sel != "")
 		if e != nil {
 			return h.notice("Code Runner: " + e.Error())
 		}
-		if _, e = parseGenericArgs(a.Args); e != nil {
+		cwd, e = a.Settings.configuredCwd(override, a.Root, a.File)
+		if e != nil {
 			return h.notice("Code Runner: " + e.Error())
 		}
-		argv = append(argv, "--mode=generic", "--profile="+id, "--file", a.File, "--root", a.Root, "--cwd", cwd, "--args="+a.Args, "--utf8="+strconv.FormatBool(a.Settings.ForceUTF8))
-		if id == "custom" {
-			m, e := readExecutors(a.Settings.CustomExecutors)
-			if e != nil {
-				return h.notice("Code Runner: " + e.Error())
-			}
-			// Send only one chosen executor to the native child; no arbitrary command
-			// text interpolation into Winc's integrated shell.
-			ext := fileExt(a.File)
-			steps := m[ext]
-			if len(steps) == 0 {
-				steps = m["*"]
-			}
-			if len(steps) == 0 {
-				return h.notice("Code Runner: no custom executor for this extension.")
-			}
-			if ext == "" {
-				ext = "*"
-			}
-			b, _ := json.Marshal(executors{ext: steps})
-			if len(b) > 8192 {
-				return h.notice("Code Runner: selected custom executor exceeds 8 KiB.")
-			}
-			argv = append(argv, "--executors="+string(b))
+		if override.Args != nil && a.Kind != "run-args" {
+			a.Args = *override.Args
 		}
+		args, e := parseGenericArgs(a.Args)
+		if e != nil {
+			return h.notice("Code Runner: " + e.Error())
+		}
+		if a.Kind == "preview-run" {
+			return h.previewGeneric(a, cwd, id, steps, args)
+		}
+		argv = append(argv, "--mode=generic", "--profile="+id, "--file", a.File, "--root", a.Root, "--cwd", cwd, "--args="+a.Args, "--utf8="+strconv.FormatBool(a.Settings.ForceUTF8))
+		// Transmit the exact resolved argv template to preserve reruns and override choices.
+		b, _ := json.Marshal(executors{"*": steps})
+		if len(b) > 8192 {
+			return h.notice("Code Runner: selected executor exceeds 8 KiB.")
+		}
+		argv = append(argv, "--executors="+string(b))
 		if sel != "" {
 			argv = append(argv, "--selection-base64="+sel)
 			save = "none"

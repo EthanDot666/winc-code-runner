@@ -4,7 +4,7 @@
 
 ## 安装 / Installation
 
-从 Release 下载 `winc-code-runner-0.5.0.zip`，在 Winc 设置 → 插件 → 从 ZIP 安装。支持 Windows x64 与 Linux x64；外部编译器、解释器和 sbt 由用户自行安装并在 PATH 可见。插件不会下载工具，也不会随文件打开自动执行源代码。
+从 Release 下载 `winc-code-runner-0.6.0.zip`，在 Winc 设置 → 插件 → 从 ZIP 安装。支持 Windows x64 与 Linux x64；外部编译器、解释器和 sbt 由用户自行安装并在 PATH 可见。插件不会下载工具，也不会随文件打开自动执行源代码。
 
 原插件 `dot.sbt-file-run` 的内部 ID **刻意保留**，可原位更新 0.2.0，原有 sbt 子项目、参数、终端选择、UTF-8 设置保持原 key；显示名改为 Winc Code Runner，仓库名为 winc-code-runner。关闭旧的额外 Scala 运行插件可避免工具栏重复。安装时 Winc 会要求进程和文件权限，因为实际执行用户选择的语言工具并保存/读取源文件；权限不等于沙箱，**只运行你信任的代码与自定义命令**。
 
@@ -45,6 +45,33 @@
 | Custom | 任何 | 自定义执行器 |
 
 C/C++/Rust 默认只处理单源文件，复杂项目仍使用对应构建系统或多步骤自定义模板。正常退出自动清理临时目录，编译失败不运行旧文件，强制终止可能留下系统临时目录。Java source-file 模式不替代 Maven/Gradle。Windows .cmd/.bat 非 sbt 通用执行器不直接拼 shell，建议使用本机 exe 或显式配置安全的脚本解释器。
+
+## 语言专属配置与命名模板（0.6.0）
+
+不必为更换解释器或编译器重写整条命令。设置提供 C 的 gcc/clang、C++ 的 g++/clang++ 下拉选择，语言覆盖中的 tool 优先于下拉选择。其他语言可通过「语言级运行设置」JSON（内置模板 ID → tool、args、cwd、directory）独立配置：
+
+```json
+{
+  "python": {"tool": "D:/Tools/Python/python.exe", "args": "--verbose", "cwd": "project"},
+  "cpp": {"tool": "clang++", "args": "64", "cwd": "file"}
+}
+```
+
+tool 是一个可执行文件名或路径，不是 shell 命令；args 将覆盖全局默认程序参数（空字符串代表明确无参数），Run + Args 可覆盖本次参数；cwd 可设 file/project/custom（custom 时需提供绝对、存在的 directory）。缺项继承全局设置。仅内置普通语言模板适用；纯 sbt 保留原独立配置，不受影响。
+
+「命名模板 JSON」增加最多 32 个用户自定义的可见模板，在 Run with Template 末尾按名称选择。例如：
+
+```json
+{
+  "C++23 · optimized": {
+    "steps": [["clang++", "-std=c++23", "-O2", "${file}", "-o", "${output}"], ["${output}", "${args}"]],
+    "args": "",
+    "cwd": "project"
+  }
+}
+```
+
+命名模板仅整文件运行；不改变默认自动扩展名映射，也不自动执行项目配置文件。Winc 负责读取当前工作区插件设置；本插件不自行创建或查找项目级配置文件。预览当前默认模板不运行解释器、编译器、sbt 或临时程序，不修改文件；对于多入口 Scala 列出各自完整任务。暂不提供任意命名模板的独立预览入口。
 
 ## 项目级模板（0.4.0）
 

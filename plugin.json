@@ -5,7 +5,7 @@
   "id": "dot.sbt-file-run",
   "name": "%plugin.name%",
   "description": "%plugin.description%",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "winc": ">=0.4.0",
   "license": "LicenseRef-MITNC-1.0",
   "platforms": [
@@ -122,6 +122,42 @@
         "default": "{}",
         "multiline": true,
         "description": "扩展名（不带点） -> 一个或多个 argv 数组。例：{\"py\":[[\"python\",\"-u\",\"${file}\",\"${args}\"]]}。不经 shell 拼接。详见 README。"
+      },
+      {
+        "key": "cCompiler",
+        "title": "C compiler",
+        "type": "choice",
+        "default": "gcc",
+        "options": [
+          "gcc",
+          "clang"
+        ]
+      },
+      {
+        "key": "cppCompiler",
+        "title": "C++ compiler",
+        "type": "choice",
+        "default": "g++",
+        "options": [
+          "g++",
+          "clang++"
+        ]
+      },
+      {
+        "key": "languageOverrides",
+        "title": "语言级运行设置 / Language overrides JSON",
+        "type": "string",
+        "default": "{}",
+        "multiline": true,
+        "description": "模板 ID -> tool、args、cwd 和 directory；不改变原始命令结构。sbt 使用独立设置。"
+      },
+      {
+        "key": "namedTemplates",
+        "title": "命名模板 / Named templates JSON",
+        "type": "string",
+        "default": "{}",
+        "multiline": true,
+        "description": "名称 -> steps（argv 数组列表）、args、cwd 和 directory；在 Run with Template 中选用。"
       },
       {
         "key": "projectId",
@@ -382,6 +418,18 @@
           "project"
         ],
         "title": "%command.clearErrors%",
+        "when": {
+          "remote": false
+        }
+      },
+      {
+        "command": "main:dot.sbt-file-run.preview-run",
+        "where": [
+          "editor",
+          "tab",
+          "file"
+        ],
+        "title": "Preview Run / 预览命令",
         "when": {
           "remote": false
         }
