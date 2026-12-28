@@ -29,6 +29,8 @@ type fileAction struct {
 	Candidates                      []projectCommand
 	TerminalIDs                     []uint64
 	ProjectChoice                   projectCommand
+	ProjectMode                     string
+	ProjectOptions                  projectOptions
 	HistorySequences                []uint64
 	Errors                          []runDiagnostic
 	ErrorRoot                       string
@@ -56,7 +58,7 @@ func (h *rpcHost) onAction(p actionParams) error {
 		return h.checkTools(p)
 
 	}
-	if p.Action == "run-project" && p.Context.Path == "" && h.root != "" {
+	if isProjectAction(p.Action) && p.Context.Path == "" && h.root != "" {
 		p.Context.Path = h.root
 	}
 	if !isLocal(p.Context.Path, p.Context.Remote) {
@@ -66,7 +68,7 @@ func (h *rpcHost) onAction(p actionParams) error {
 	root := h.root
 	if root == "" {
 		root = filepath.Dir(file)
-		if p.Action == "run-project" {
+		if isProjectAction(p.Action) {
 			if st, e := os.Stat(file); e == nil && st.IsDir() {
 				root = file
 			}
@@ -83,7 +85,8 @@ func (h *rpcHost) onAction(p actionParams) error {
 	switch p.Action {
 	case "run", "preview-run":
 		return h.runFile(a, "")
-	case "run-project":
+	case "run-project", "run-project-args", "preview-project", "preview-project-args":
+		a.ProjectMode = p.Action
 		a.Candidates = projectCandidates(root, file)
 		if len(a.Candidates) == 0 {
 			return h.notice("Code Runner: no supported project build file near the current source within the workspace.")
@@ -92,7 +95,14 @@ func (h *rpcHost) onAction(p actionParams) error {
 		for _, c := range a.Candidates {
 			items = append(items, map[string]string{"label": c.Label, "detail": c.Detail})
 		}
-		req, e := h.request("winc/showPick", map[string]any{"title": "Code Runner · Run Project / 选择项目任务", "items": items})
+		title := "Code Runner · Run Project / 选择项目任务"
+		if projectPreview(a.ProjectMode) {
+			title = "Code Runner · Preview Project / 仅预览项目任务"
+		}
+		if projectTemporary(a.ProjectMode) {
+			title += " + Args"
+		}
+		req, e := h.request("winc/showPick", map[string]any{"title": title, "items": items})
 		if e == nil {
 			h.filePending[req] = a
 		}
@@ -207,7 +217,7 @@ func (h *rpcHost) fileResponse(a fileAction, e rpcEnvelope) error {
 			return h.info("Code Runner: source or diagnostics changed; rerun before navigating.")
 		}
 		return h.note("winc/openFile", map[string]any{"path": d.Path, "line": d.Line, "column": d.Column, "view": "text"})
-	case "run-project":
+	case "run-project", "run-project-args", "preview-project", "preview-project-args":
 		var r struct {
 			Index *int `json:"index"`
 		}
@@ -216,15 +226,10 @@ func (h *rpcHost) fileResponse(a fileAction, e rpcEnvelope) error {
 		}
 		c := a.Candidates[*r.Index]
 		if c.Tool == "make" && c.Task == "prompt" {
-			a.Kind = "project-target"
 			a.ProjectChoice = c
-			req, e := h.request("winc/showInput", map[string]any{"title": "Make · target / 目标", "placeholder": "test"})
-			if e == nil {
-				h.filePending[req] = a
-			}
-			return e
+			return h.askProjectInput(a, "project-target", "Make · target / 目标", "", "test")
 		}
-		return h.runProjectChoice(a, c)
+		return h.beginProjectChoice(a, c)
 	case "project-target":
 		var r struct {
 			Value *string `json:"value"`
@@ -235,7 +240,30 @@ func (h *rpcHost) fileResponse(a fileAction, e rpcEnvelope) error {
 		c := a.ProjectChoice
 		c.Task = strings.TrimSpace(*r.Value)
 		c.Label = "Make · " + c.Task
-		return h.runProjectChoice(a, c)
+		return h.beginProjectChoice(a, c)
+	case "project-flags", "project-tail", "project-sbt":
+		var r struct {
+			Value *string `json:"value"`
+		}
+		if json.Unmarshal(e.Result, &r) != nil || r.Value == nil {
+			return nil
+		}
+		if a.Kind == "project-sbt" {
+			if strings.TrimSpace(*r.Value) != "" {
+				return h.notice("Code Runner: sbt compile/test accepts no extra arguments.")
+			}
+			return h.runPreparedProject(a)
+		}
+		if a.Kind == "project-tail" {
+			a.ProjectOptions.Args = *r.Value
+			return h.runPreparedProject(a)
+		}
+		a.ProjectOptions.Flags = *r.Value
+		if a.ProjectChoice.Tool == "go" && a.ProjectChoice.Task == "build" {
+			return h.runPreparedProject(a)
+		}
+		return h.askProjectInput(a, "project-tail", "Project trailing arguments / 项目尾部参数", a.ProjectOptions.Args, projectTailHint(a.ProjectChoice))
+
 	case "run-args", "preview-run-args":
 		var r struct {
 			Value *string `json:"value"`
@@ -364,14 +392,56 @@ func (h *rpcHost) runFile(a fileAction, sel string) error {
 	return h.openRun(argv, launchDir, title, save)
 }
 
-func (h *rpcHost) runProjectChoice(a fileAction, c projectCommand) error {
-	extra, e := parseGenericArgs(a.Settings.ProjectArgs)
+func (h *rpcHost) askProjectInput(a fileAction, kind, title, value, hint string) error {
+	a.Kind = kind
+	if projectPreview(a.ProjectMode) {
+		title = "Preview only / 仅预览 · " + title
+	}
+	req, e := h.request("winc/showInput", map[string]any{"title": title, "value": value, "placeholder": hint})
+	if e == nil {
+		h.filePending[req] = a
+	}
+	return e
+}
+func (h *rpcHost) beginProjectChoice(a fileAction, c projectCommand) error {
+	options, e := a.Settings.projectOptions(c)
 	if e != nil {
 		return h.notice("Code Runner: " + e.Error())
 	}
-	if _, e = projectPlan(a.Root, c.Dir, c.Tool, c.Task, extra); e != nil {
+	a.ProjectChoice = c
+	a.ProjectOptions = options
+	if !projectTemporary(a.ProjectMode) {
+		return h.runPreparedProject(a)
+	}
+	if c.Tool == "sbt" {
+		return h.askProjectInput(a, "project-sbt", "sbt fixed compile/test / 留空继续", "", "No extra arguments")
+	}
+	return h.askProjectInput(a, "project-flags", "Project tool flags / 构建工具前置参数", options.Flags, projectFlagsHint(c))
+}
+func (h *rpcHost) runPreparedProject(a fileAction) error {
+	c, v := a.ProjectChoice, a.ProjectOptions
+	flags, e := parseGenericArgs(v.Flags)
+	if e != nil {
 		return h.notice("Code Runner: " + e.Error())
 	}
-	argv := []string{h.executable, "--mode=project", "--root", a.Root, "--cwd", c.Dir, "--profile=" + c.Tool, "--project-task=" + c.Task, "--args=" + a.Settings.ProjectArgs, "--utf8=" + strconv.FormatBool(a.Settings.ForceUTF8)}
+	extra, e := parseGenericArgs(v.Args)
+	if e != nil {
+		return h.notice("Code Runner: " + e.Error())
+	}
+	plan, e := projectPlanWithFlags(a.Root, c.Dir, c.Tool, c.Task, flags, extra)
+	if e != nil {
+		return h.notice("Code Runner: " + e.Error())
+	}
+	if projectPreview(a.ProjectMode) {
+		rows := previewRows("Project tool", c.Tool)
+		rows = append(rows, previewRows("Task", c.Label)...)
+		rows = append(rows, previewRows("Working directory", c.Dir)...)
+		rows = append(rows, previewRows("Project argv", jsonArgv(plan))...)
+		if len(rows) > 150 {
+			return h.notice("Code Runner: project preview too long.")
+		}
+		return h.preview(a, rows)
+	}
+	argv := []string{h.executable, "--mode=project", "--root", a.Root, "--cwd", c.Dir, "--profile=" + c.Tool, "--project-task=" + c.Task, "--project-flags=" + v.Flags, "--args=" + v.Args, "--utf8=" + strconv.FormatBool(a.Settings.ForceUTF8)}
 	return h.openRun(argv, c.Dir, c.Label, "all")
 }

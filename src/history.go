@@ -26,7 +26,7 @@ type historyRecord struct {
 }
 
 func runBytes(r terminalRun) int {
-	n := len(r.Cwd) + len(r.Title) + len(r.Save) + len(r.Workspace) + len(r.Settings.FileRules) + len(r.Settings.LanguageOverrides) + len(r.Settings.NamedTemplates) + len(r.Settings.CustomExecutors) + len(r.Settings.ProgramArgs) + len(r.Settings.ProjectArgs) + len(r.Settings.CustomDirectory) + 512
+	n := len(r.Cwd) + len(r.Title) + len(r.Save) + len(r.Workspace) + len(r.Settings.FileRules) + len(r.Settings.LanguageOverrides) + len(r.Settings.NamedTemplates) + len(r.Settings.CustomExecutors) + len(r.Settings.ProgramArgs) + len(r.Settings.ProjectArgs) + len(r.Settings.ProjectToolArgs) + len(r.Settings.ProjectOverrides) + len(r.Settings.CustomDirectory) + 512
 	for _, a := range r.Argv {
 		n += len(a) + 24
 	}

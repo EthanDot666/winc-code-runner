@@ -43,6 +43,8 @@ type runSettings struct {
 	CustomDirectory    string `json:"customDirectory"`
 	CustomExecutors    string `json:"customExecutors"`
 	ProjectArgs        string `json:"projectArgs"`
+	ProjectToolArgs    string `json:"projectToolArgs"`
+	ProjectOverrides   string `json:"projectOverrides"`
 	LanguageOverrides  string `json:"languageOverrides"`
 	NamedTemplates     string `json:"namedTemplates"`
 	FileRules          string `json:"fileRules"`

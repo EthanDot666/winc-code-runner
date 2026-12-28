@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.11.0 — Project task arguments and read-only preview
+- Run Project + Args, Preview Project and Preview Project + Args native picker chains, with cancellation before launch.
+- Global project flags/tail and per-tool/per-task settings; wrapper inherits base then own overrides.
+- Correct flags placement for Go package/list, npm command, Cargo and build tools; fixed sbt compile/test stays independent.
+- Preflight Windows project batch argv safety, exact preview and rerun. Real Linux/Windows CI gates retained.
+
 ## v0.10.1 — Native Windows verification and UTF-8 fix
 - Real Windows x64 CI runs the release helper and official pinned Winc 0.4.0 CLI.
 - Fix Python Windows redirected-stream Unicode output through child-only UTF-8 environment when enabled.

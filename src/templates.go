@@ -211,6 +211,13 @@ func previewRows(label, value string) []map[string]string {
 	}
 	return out
 }
+func jsonArgv(argv []string) string {
+	var b bytes.Buffer
+	encoder := json.NewEncoder(&b)
+	encoder.SetEscapeHTML(false)
+	_ = encoder.Encode(argv)
+	return strings.TrimSuffix(b.String(), "\n")
+}
 func (h *rpcHost) previewGeneric(a fileAction, cwd, id string, steps [][]string, args []string) error {
 	if e := verifySourceScope(a.Root, a.File); e != nil {
 		return h.notice(e.Error())
@@ -226,11 +233,7 @@ func (h *rpcHost) previewGeneric(a fileAction, cwd, id string, steps [][]string,
 	rows = append(rows, previewRows("Selection reason", a.Reason)...)
 	rows = append(rows, previewRows("Working directory", cwd)...)
 	for i, argv := range plan {
-		var b bytes.Buffer
-		encoder := json.NewEncoder(&b)
-		encoder.SetEscapeHTML(false) // native plain text, keep literal &, < and > readable
-		_ = encoder.Encode(argv)
-		rows = append(rows, previewRows(fmt.Sprintf("Step %d argv", i+1), strings.TrimSuffix(b.String(), "\n"))...)
+		rows = append(rows, previewRows(fmt.Sprintf("Step %d argv", i+1), jsonArgv(argv))...)
 	}
 	if len(rows) > 150 {
 		return h.notice("Code Runner: preview too long; shorten the command or arguments.")

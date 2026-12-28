@@ -4,7 +4,7 @@
 
 ## 安装 / Installation
 
-从 Release 下载 `winc-code-runner-0.10.1.zip`，在 Winc 设置 → 插件 → 从 ZIP 安装。支持 Windows x64 与 Linux x64；外部编译器、解释器和 sbt 由用户自行安装并在 PATH 可见。插件不会下载工具，也不会随文件打开自动执行源代码。
+从 Release 下载 `winc-code-runner-0.11.0.zip`，在 Winc 设置 → 插件 → 从 ZIP 安装。支持 Windows x64 与 Linux x64；外部编译器、解释器和 sbt 由用户自行安装并在 PATH 可见。插件不会下载工具，也不会随文件打开自动执行源代码。
 
 原插件 `dot.sbt-file-run` 的内部 ID **刻意保留**，可原位更新 0.2.0，原有 sbt 子项目、参数、终端选择、UTF-8 设置保持原 key；显示名改为 Winc Code Runner，仓库名为 winc-code-runner。关闭旧的额外 Scala 运行插件可避免工具栏重复。安装时 Winc 会要求进程和文件权限，因为实际执行用户选择的语言工具并保存/读取源文件；权限不等于沙箱，**只运行你信任的代码与自定义命令**。
 
@@ -106,7 +106,35 @@ tool 是一个可执行文件名或路径，不是 shell 命令。0.9.0 的 tool
 | GNUmakefile、Makefile、makefile | 默认 make 目标或输入指定目标 |
 | build.sbt | 固定 sbt compile/test（Scala 文件逐入口 runMain 仍走 Run） |
 
-项目任务使用对应构建文件目录或 Go 包目录。设置中的「项目任务额外参数」仅附加到所选项目工具命令；若要将参数传给 npm、Cargo 等主程序，请自行填写必要的 `--`，如 `-- "a b"`。sbt compile/test 为固定项目任务，不接收额外项目参数。单文件默认参数、sbt runMain 参数完全独立。检测到 wrapper 时明确标注执行项目自带脚本；仅选择你信任的项目和脚本。Windows npm/Gradle/Maven 批处理仅在明确定义的项目模板中使用受限引号规则，不接受 cmd 展开、控制或歧义元字符；本轮已做跨平台字面参数拒绝测试，尚未在 Windows 实际运行。
+项目任务使用对应构建文件目录或 Go 包目录。0.11.0 新增右键 **Run Project + Args / 项目及本次参数**、**Preview Project / 预览项目任务**、**Preview Project + Args / 预览项目及本次参数**。选择任务（Make 可返回输入指定目标），临时参数流程按需依次输入项目工具 flags 和尾部 argv；Go build 只有前置 flags，sbt 固定任务只允许留空。取消任意阶段不会启动，预览条目只能查看具体 argv 和 cwd，不会执行。临时输入不覆盖默认设置；历史重运行保留该次配置。
+
+「项目工具前置参数」和「项目任务尾部参数」是两个独立默认值，与文件主程序参数、语言 toolArgs、纯 sbt runMain 参数完全独立。每个工具真实规则如下：
+
+| 工具 | 前置 flags 位置 | 尾部 args |
+|---|---|---|
+| Cargo | cargo run/test/build **flags** | `-- "main arg"`（按任务语义自行提供 --） |
+| Go run | go run **flags** . | 主程序 argv，直接追加 |
+| Go test | go test **flags** ./... | 可给测试程序 `-args ...`，勿放到前置区 |
+| Go build | go build **flags** ./... | 不存在主程序；历史 projectArgs 并入 flags，放到包模式之前 |
+| npm | npm **flags** run script | 脚本参数须显式 `-- "arg"` |
+| Maven/Gradle | mvn/gradle **flags** task | 任务/属性参数，例如 Gradle `--args="main arg"` |
+| Make | make **flags** target | `NAME=value` 等原生目标/变量参数 |
+| sbt | 固定 compile/test | 不继承其他项目的全局 flags/args，不接受额外参数；runMain 继续用原文件入口 |
+
+「项目工具与任务独立配置」可覆盖上述任意默认值（空字符串明确清空，缺项继承，不自动运行）：
+
+```json
+{
+  "go": {"tasks": {"run": {"flags": "-race", "args": "\"main arg\""}, "build": {"flags": "-tags optimized", "args": ""}}},
+  "cargo": {"flags": "--release", "tasks": {"run": {"args": "-- \"main arg\""}}},
+  "npm": {"flags": "--silent", "tasks": {"dev": {"args": "-- --port 8080"}}},
+  "gradle": {"flags": "--offline", "tasks": {"run": {"args": "--args=\"main arg\""}}},
+  "maven-wrapper": {"flags": "-B"},
+  "make": {"tasks": {"<default>": {"flags": "-s"}, "show": {"args": "NAME=value"}}}
+}
+```
+
+优先级为全局项目参数 → 工具 → 具体任务，Maven/Gradle wrapper 继承对应基础工具后再应用自身配置。未知字段或无效任务可在「探测本机工具」分项诊断，其他工具不受影响。Windows 原生 BAT/CMD 项目命令在终端启动前及 helper 内均严格检查参数，不在预览中执行 wrapper。检测到 wrapper 时明确标注执行项目自带脚本；仅选择你信任的项目和脚本。Windows npm/Gradle/Maven 批处理仅在明确定义的项目模板中使用受限引号规则，不接受 cmd 展开、控制或歧义元字符；从 0.10.1 起，Windows x64 CI 已原生验证真实 npm.cmd、受控 sbt.bat/Maven wrapper 和参数安全拒绝；后续还验证 Gradle/Cargo 受控 wrapper。并不代表实际 Maven/Gradle/Cargo 工程的完整构建。
 
 停止及重运行使用 Winc 0.4.0 的 process-owned terminal handle，通过 `winc/killTerminal` 请求停止，不遍历或杀死其他应用进程。完成后释放句柄、保留 Winc 已完成输出；会话结束后不持久化命令历史。
 
@@ -143,7 +171,7 @@ tool 是一个可执行文件名或路径，不是 shell 命令。0.9.0 的 tool
 
 - Winc 0.4.0 官方稳定版 schema / JSON-RPC；`winc/action`、`winc/showPick`、`winc/showInput`、`winc/getEditor`、`winc/openTerminal`；Scala 继续用 documentSnapshots、setDecorations 和 decorationClicked。
 - Go 标准库原生 helper；仅订阅 *.scala 文档，其他语言通过按需触发的原生 action；无 WebView，没有后台语言服务器。代表性 Linux 原生 helper v0.5.0 实测 RSS：一个 Scala marker 文件 4,920 kB；真实失败 C 编译诊断后 5,028 kB，不含 Winc 或子进程/JVM。正常退出会释放原生终端资源。
-- Go 单元测试、旧版 sbt 行标记协议回归（模拟 sbt）和实跑 Python、Node、GCC/G++、Go、Java、自定义 argv、选区、编译失败停止已通过 Linux 测试；Windows x64 交叉编译与 Winc 0.4.0 CLI 检查/打包通过。当前云端不能验证真实 Windows Winc GUI、Windows 弹出多选菜单及子进程实际运行。第二轮另外实跑 Go 包/模块、npm scripts、Make 默认和指定目标；Cargo、Maven、Gradle、sbt 项目任务及 wrapper 使用受控假工具核对命令参数，不代表真实构建验证；停止/重运行以真实 helper + Winc 协议模拟宿主核验，不能代替 Windows Winc GUI。24 项 Go 单元测试通过；第三轮新增 Go 单元覆盖错误位置解析、越界路径、过期输出、历史上限/重跑及早退出；实跑 GCC/G++/Python/Go 失败代码后真实 helper 发送 Winc 诊断和原生跳转消息。Rust 样例仅验证解析。
+- Go 单元测试、旧版 sbt 行标记协议回归（模拟 sbt）和实跑 Python、Node、GCC/G++、Go、Java、自定义 argv、选区、编译失败停止已通过 Linux 测试；Windows x64 交叉编译与 Winc 0.4.0 CLI 检查/打包通过。当前 Windows 原生 CI 能验证 helper、工具子进程与官方 CLI，但仍不能代替真实 Windows Winc GUI、交互式多选菜单或 ConPTY 验证。第二轮另外实跑 Go 包/模块、npm scripts、Make 默认和指定目标；Cargo、Maven、Gradle、sbt 项目任务及 wrapper 使用受控假工具核对命令参数，不代表真实构建验证；停止/重运行以真实 helper + Winc 协议模拟宿主核验，不能代替 Windows Winc GUI。第三轮 24 项 Go 单元测试通过；该轮新增 Go 单元覆盖错误位置解析、越界路径、过期输出、历史上限/重跑及早退出；实跑 GCC/G++/Python/Go 失败代码后真实 helper 发送 Winc 诊断和原生跳转消息。Rust 样例仅验证解析。
 - 之前 0.2.0 已真正运行公开 SpinalTemplateSbt 的 Verilog/VHDL 入口，当前复用原 sbt 扫描与执行代码并重新跑协议回归；本轮没重新运行真正的 sbt（当前测试环境没有 sbt）。
 
 参考： [Winc v0.4.0](https://github.com/DEEIX-AI/Winc/tree/v0.4.0) · [Code Runner](https://github.com/formulahendry/vscode-code-runner)（仅参考使用方式和配置概念，独立实现，非原扩展移植）。

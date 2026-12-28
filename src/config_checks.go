@@ -264,6 +264,11 @@ func (h *rpcHost) checkTools(p actionParams) error {
 	if _, e := parseGenericArgs(s.ProgramArgs); e != nil {
 		items = append(items, toolRow("Default program arguments · CONFIG ERROR", e.Error()))
 	}
+	if flags, e := parseGenericArgs(s.ProjectToolArgs); e != nil {
+		items = append(items, toolRow("Project tool flags · CONFIG ERROR", e.Error()))
+	} else if e = validateProjectFlags("", "", flags); e != nil {
+		items = append(items, toolRow("Project tool flags · CONFIG ERROR", e.Error()))
+	}
 	if _, e := parseGenericArgs(s.ProjectArgs); e != nil {
 		items = append(items, toolRow("Project arguments · CONFIG ERROR", e.Error()))
 	}
@@ -325,6 +330,7 @@ func (h *rpcHost) checkTools(p actionParams) error {
 		}
 	}
 
+	items = append(items, s.projectConfigRows()...)
 	items = append(items, s.fileRuleRows(root, file)...)
 	// Validate every map entry, including invalid names or unsupported ids that
 	// never appear among built-ins. One bad record never hides healthy siblings.

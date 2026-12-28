@@ -191,8 +191,8 @@ with tempfile.TemporaryDirectory(prefix="Winc runner ") as td:
             assert_args(out,["test","two words","中文"])
         with WinHost(binary,project,{"projectArgs":"x&literal"}) as h:
             action(h,p,"run-project");r=h.read("winc/showPick");choice(h,r,"Maven wrapper · test")
-            first=h.read("winc/openTerminal")["params"]
-            _,err=execute(first,expected=1);assert "unsupported" in err
+            first=h.read("winc/notify")
+            assert "unsupported" in first["params"]["message"],first
     case("Controlled Windows Maven wrapper BAT quoted argv and safe rejection",wrapper_case)
     def npm_case():
         project=tmp/"npm project space";project.mkdir()

@@ -242,6 +242,16 @@ func contains(items []string, key string) bool {
 	return false
 }
 func projectPlan(workspace, dir, kind, task string, extra []string) ([]string, error) {
+	return projectPlanWithFlags(workspace, dir, kind, task, nil, extra)
+}
+func projectPlanWithFlags(workspace, dir, kind, task string, flags, extra []string) ([]string, error) {
+	if kind == "go" && task == "build" {
+		flags = append(append([]string(nil), flags...), extra...)
+		extra = nil
+	}
+	if e := validateProjectFlags(kind, task, flags); e != nil {
+		return nil, e
+	}
 	if !underRoot(workspace, dir) || verifySourceScope(workspace, dir) != nil {
 		return nil, errors.New("project working directory is outside the workspace")
 	}
@@ -265,14 +275,21 @@ func projectPlan(workspace, dir, kind, task string, extra []string) ([]string, e
 			return nil, errors.New("unsupported Cargo task")
 		}
 		argv = append(argv, task)
+		argv = append(argv, flags...)
 	case "go":
 		switch task {
 		case "run":
-			argv = append(argv, "run", ".")
+			argv = append(argv, "run")
+			argv = append(argv, flags...)
+			argv = append(argv, ".")
 		case "test":
-			argv = append(argv, "test", "./...")
+			argv = append(argv, "test")
+			argv = append(argv, flags...)
+			argv = append(argv, "./...")
 		case "build":
-			argv = append(argv, "build", "./...")
+			argv = append(argv, "build")
+			argv = append(argv, flags...)
+			argv = append(argv, "./...")
 		default:
 			return nil, errors.New("unsupported Go task")
 		}
@@ -280,18 +297,22 @@ func projectPlan(workspace, dir, kind, task string, extra []string) ([]string, e
 		if !contains(npmScripts(workspace, dir), task) {
 			return nil, errors.New("npm script no longer exists in package.json")
 		}
+		argv = append(argv, flags...)
 		argv = append(argv, "run", task)
 	case "maven", "maven-wrapper":
 		if !contains([]string{"test", "package", "compile"}, task) {
 			return nil, errors.New("unsupported Maven goal")
 		}
+		argv = append(argv, flags...)
 		argv = append(argv, task)
 	case "gradle", "gradle-wrapper":
 		if !contains([]string{"build", "test", "run"}, task) {
 			return nil, errors.New("unsupported Gradle task")
 		}
+		argv = append(argv, flags...)
 		argv = append(argv, task)
 	case "make":
+		argv = append(argv, flags...)
 		if task != "" {
 			if !safeTask.MatchString(task) || strings.Contains(task, "=") {
 				return nil, errors.New("invalid Make target")
@@ -299,21 +320,32 @@ func projectPlan(workspace, dir, kind, task string, extra []string) ([]string, e
 			argv = append(argv, task)
 		}
 	case "sbt":
-		if !contains([]string{"compile", "test"}, task) || len(extra) > 0 {
+		if !contains([]string{"compile", "test"}, task) || len(extra) > 0 || len(flags) > 0 {
 			return nil, errors.New("sbt project tasks accept only compile/test; use the Scala Run command for program arguments")
 		}
 		argv = append(argv, task)
 	default:
 		return nil, errors.New("unknown project template")
 	}
-	return append(argv, extra...), nil
+	argv = append(argv, extra...)
+	if runtime.GOOS == "windows" && kind != "sbt" && (strings.EqualFold(filepath.Ext(argv[0]), ".cmd") || strings.EqualFold(filepath.Ext(argv[0]), ".bat")) {
+		if _, e := windowsBatchArguments(argv); e != nil {
+			return nil, e
+		}
+	}
+	return argv, nil
 }
-func runProject(workspace, dir, kind, task, raw string, utf8 bool) error {
+func runProject(workspace, dir, kind, task, rawFlags, raw string, utf8 bool) error {
+	flags, e := parseGenericArgs(rawFlags)
+	if e != nil {
+		return e
+	}
+
 	extra, e := parseGenericArgs(raw)
 	if e != nil {
 		return e
 	}
-	argv, e := projectPlan(workspace, dir, kind, task, extra)
+	argv, e := projectPlanWithFlags(workspace, dir, kind, task, flags, extra)
 	if e != nil {
 		return e
 	}

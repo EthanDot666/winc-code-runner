@@ -5,7 +5,7 @@
   "id": "dot.sbt-file-run",
   "name": "%plugin.name%",
   "description": "%plugin.description%",
-  "version": "0.10.1",
+  "version": "0.11.0",
   "winc": ">=0.4.0",
   "license": "LicenseRef-MITNC-1.0",
   "platforms": [
@@ -117,11 +117,26 @@
         }
       },
       {
+        "key": "projectToolArgs",
+        "title": "项目工具前置参数 / Project tool flags",
+        "type": "string",
+        "default": "",
+        "description": "Go flags 位于包路径之前，npm 在 run 子命令前；其他工具按其参数规则插入。仅项目任务使用。"
+      },
+      {
+        "key": "projectOverrides",
+        "title": "项目工具与任务独立配置 / Project task defaults JSON",
+        "type": "string",
+        "default": "{}",
+        "multiline": true,
+        "description": "工具 ID -> flags、args、tasks 中的逐任务覆盖；Maven/Gradle wrapper 继承基础工具，sbt 固定任务不接受额外参数。"
+      },
+      {
         "key": "projectArgs",
         "title": "项目任务额外参数 / Project task arguments",
         "type": "string",
         "default": "",
-        "description": "仅用于 Run Project，追加到所选构建工具命令，不影响单文件或 sbt runMain 参数。需自己提供必要的 --；sbt compile/test 固定任务不接收额外参数。"
+        "description": "项目任务尾部 argv，主程序参数的分隔符遵循工具规则（Cargo/npm 使用 --，Go run 直接追加；Go build 将尾部设置并入前置 flags）。sbt 固定 compile/test。"
       },
       {
         "key": "customExecutors",
@@ -477,6 +492,48 @@
         "when": {
           "remote": false
         }
+      },
+      {
+        "command": "main:dot.sbt-file-run.run-project-args",
+        "where": [
+          "editor",
+          "file",
+          "tab",
+          "folder",
+          "project"
+        ],
+        "title": "Run Project + Args / 项目及本次参数",
+        "when": {
+          "remote": false
+        }
+      },
+      {
+        "command": "main:dot.sbt-file-run.preview-project",
+        "where": [
+          "editor",
+          "file",
+          "tab",
+          "folder",
+          "project"
+        ],
+        "title": "Preview Project / 预览项目任务",
+        "when": {
+          "remote": false
+        }
+      },
+      {
+        "command": "main:dot.sbt-file-run.preview-project-args",
+        "where": [
+          "editor",
+          "file",
+          "tab",
+          "folder",
+          "project"
+        ],
+        "title": "Preview Project + Args / 预览项目及本次参数",
+        "when": {
+          "remote": false
+        }
       }
     ]
   },
@@ -497,24 +554,24 @@
     ],
     "binaries": {
       "linux-x64": {
-        "url": "https://github.com/EthanDot666/winc-code-runner/releases/download/v0.10.1/winc-code-runner-0.10.1-linux-x64.zip",
-        "size": 1588009,
-        "sha256": "359c5badba841689a91f9b2efed72252c74302393cfcacfd6a2e2cffdbffd0ee"
+        "url": "https://github.com/EthanDot666/winc-code-runner/releases/download/v0.11.0/winc-code-runner-0.11.0-linux-x64.zip",
+        "size": 1600675,
+        "sha256": "666a9120edbdcbdafa93d0a6bf9fc1fb01734cae2beeeee0699ac52897cb5e87"
       },
       "windows-x64": {
-        "url": "https://github.com/EthanDot666/winc-code-runner/releases/download/v0.10.1/winc-code-runner-0.10.1-windows-x64.zip",
-        "size": 1654801,
-        "sha256": "85530bfd11f9fa19e9c13a0b2eb009635de26ed11ae102479a7f013dabd8fe32"
+        "url": "https://github.com/EthanDot666/winc-code-runner/releases/download/v0.11.0/winc-code-runner-0.11.0-windows-x64.zip",
+        "size": 1665974,
+        "sha256": "3cac9864745ff0e72f59435ed6acc4d2e9062b2caaade16b011cedb83e27db1e"
       },
       "linux-arm64": {
-        "url": "https://github.com/EthanDot666/winc-code-runner/releases/download/v0.10.1/winc-code-runner-0.10.1-linux-arm64.zip",
-        "size": 1431002,
-        "sha256": "101f3460fbdb0cedd3775646319bcac5f19977000228ce5e3d38689e06aef3f2"
+        "url": "https://github.com/EthanDot666/winc-code-runner/releases/download/v0.11.0/winc-code-runner-0.11.0-linux-arm64.zip",
+        "size": 1441803,
+        "sha256": "6cede79922d3039d98434792bb0ddf718d8e5a966ff73bf484ec1db5378e15ad"
       },
       "windows-arm64": {
-        "url": "https://github.com/EthanDot666/winc-code-runner/releases/download/v0.10.1/winc-code-runner-0.10.1-windows-arm64.zip",
-        "size": 1474562,
-        "sha256": "33ac81ebfa85b3a188254ddf12a6648d374a474c086c342459079f2e877591ce"
+        "url": "https://github.com/EthanDot666/winc-code-runner/releases/download/v0.11.0/winc-code-runner-0.11.0-windows-arm64.zip",
+        "size": 1486789,
+        "sha256": "47f59613c29f26bffaa23105d9209dcc983efe8efa4a40db9604a334d9de1940"
       }
     }
   }
