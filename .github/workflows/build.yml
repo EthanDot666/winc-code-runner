@@ -51,3 +51,58 @@ jobs:
           retention-days: 14
       - name: Require exact checked-in binary metadata
         run: git diff --exit-code -- plugins/code-runner/plugin.json
+  windows-native:
+    needs: build
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
+        with:
+          go-version: '1.27.5'
+          cache: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: candidate-release-packages
+          path: dist/ci
+      - name: Verify Windows native architecture and published build artifacts
+        shell: pwsh
+        run: |
+          if ($env:RUNNER_ARCH -ne 'X64') { throw 'Expected native Windows x64 runner' }
+          python -X utf8 scripts/verify_packages.py dist/ci
+          $version = (Get-Content plugins/code-runner/plugin.json -Raw | ConvertFrom-Json).version
+          Expand-Archive -LiteralPath "dist/ci/winc-code-runner-$version.zip" -DestinationPath "dist/native test"
+          & "dist/native test/bin/winc-code-runner.exe" --version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Actual Windows Go unit tests and vet
+        env:
+          GO111MODULE: 'on'
+          GOTOOLCHAIN: local
+          GOPROXY: 'off'
+        shell: pwsh
+        run: |
+          go test -v ./src
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          go vet ./src
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Actual Windows native protocol, compilers and shell tests
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: |
+          python -X utf8 tests/windows_integration.py "dist/native test/bin/winc-code-runner.exe"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Official Windows Winc 0.4.0 CLI (pinned release SHA256)
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: |
+          $url = 'https://github.com/DEEIX-AI/Winc/releases/download/v0.4.0/Winc-0.4.0-windows-x64-portable.zip'
+          $archive = Join-Path $env:RUNNER_TEMP 'Winc-0.4.0-windows-x64-portable.zip'
+          Invoke-WebRequest -Uri $url -OutFile $archive
+          if ((Get-Item -LiteralPath $archive).Length -ne 15005172) { throw 'Unexpected official Winc archive size' }
+          if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant() -ne '04b994681547079e4b1af0cb527ea6e828e75900c58a777a395e724e471e2ada') { throw 'Unexpected official Winc archive SHA256' }
+          $wincDir = Join-Path $env:RUNNER_TEMP 'winc-official-0.4.0'
+          Expand-Archive -LiteralPath $archive -DestinationPath $wincDir
+          python -X utf8 tests/windows_winc_cli.py (Join-Path $wincDir 'winc.exe') 'plugins/code-runner' 'dist/native test'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

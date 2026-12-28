@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -61,8 +62,12 @@ func TestProjectPlanAndMissingTool(t *testing.T) {
 	r := t.TempDir()
 	writeFixture(t, filepath.Join(r, "package.json"), `{"scripts":{"test":"exit 0"}}`)
 	bin := t.TempDir()
-	writeFixture(t, filepath.Join(bin, "npm"), "#!/bin/sh\nexit 0\n")
-	if e := os.Chmod(filepath.Join(bin, "npm"), 0700); e != nil {
+	name, body := "npm", "#!/bin/sh\nexit 0\n"
+	if runtime.GOOS == "windows" {
+		name, body = "npm.cmd", "@echo off\r\nexit /b 0\r\n"
+	}
+	writeFixture(t, filepath.Join(bin, name), body)
+	if e := os.Chmod(filepath.Join(bin, name), 0700); e != nil {
 		t.Fatal(e)
 	}
 	t.Setenv("PATH", bin)
