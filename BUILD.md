@@ -5,8 +5,8 @@ Go 1.27.5 standard-library-only native helper; support Windows and Linux x64/arm
 The canonical plugin folder is `plugins/code-runner/`. Its manifest points to pinned native runtime assets for use by Winc Registry. Building requires a trusted Go 1.27.5 installation and Python 3.11+; tests use installed local tools, never install extras.
 
 ```sh
-env GO111MODULE=off go test ./src
-env GO111MODULE=off go vet ./src
+env GO111MODULE=on GOTOOLCHAIN=local GOPROXY=off go test ./src
+env GO111MODULE=on GOTOOLCHAIN=local GOPROXY=off go vet ./src
 # Rebuild deterministic archives and check pins (no network/upload):
 python3 scripts/package.py
 python3 scripts/verify_packages.py dist/registry
@@ -23,7 +23,7 @@ unzip -qo dist/registry/winc-code-runner-0.7.0.zip -d dist/legacy-check
 winc plugin check dist/legacy-check
 ```
 
-For a new release, update manifest version and helper version, then run `python3 scripts/package.py --write-pins`. Review the generated checksums, commit manifest and complete source. The GitHub Actions workflow rebuilds from source, fails closed on mismatched binary pins, runs native tests, and uploads verified runtime and combined portable ZIPs. Download CI artifacts from the passing run, verify them, and publish to the matching release without replacing prior assets. CI has no release-write token. Validate portable manifest through Winc 0.4.0 stable CLI. Do not claim GUI/architecture execution tests without running the actual architecture.
+For a new release, update manifest version and helper version, then run `python3 scripts/package.py --write-pins`. Review the generated checksums, commit manifest and complete source. The GitHub Actions workflow rebuilds from source, runs native tests, uploads candidate runtime and combined portable ZIPs for inspection, and fails closed on mismatched binary pins. Publish only from a fully successful run. A dependency-free go.mod ensures the program build metadata does not embed a checkout-specific absolute import path. Download CI artifacts from the passing run, verify them, and publish to the matching release without replacing prior assets. CI has no release-write token. Validate portable manifest through Winc 0.4.0 stable CLI. Do not claim GUI/architecture execution tests without running the actual architecture.
 
 ## Future Registry registration (not submitted)
 

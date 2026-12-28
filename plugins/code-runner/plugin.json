@@ -454,23 +454,23 @@
     "binaries": {
       "linux-x64": {
         "url": "https://github.com/EthanDot666/winc-code-runner/releases/download/v0.7.0/winc-code-runner-0.7.0-linux-x64.zip",
-        "size": 1554761,
-        "sha256": "9b45de47101d3b952825288637467a359c1fe22107b1ef54f4e9d922ea9b96cc"
+        "size": 1554110,
+        "sha256": "4fbcb258d6ecbde5cb3a500db8b5c7158c73c97a640524f8c2052d00f984e5a0"
       },
       "windows-x64": {
         "url": "https://github.com/EthanDot666/winc-code-runner/releases/download/v0.7.0/winc-code-runner-0.7.0-windows-x64.zip",
-        "size": 1618854,
-        "sha256": "18be31ae7ed6f8c5c3f2740f3b165c9aca12998cb6e8fe2697848970f4abff82"
+        "size": 1618263,
+        "sha256": "4ecfa6f0cbb04eed7bf1e70335860a114c0bdfd8119b85a501bda2a677b5d6be"
       },
       "linux-arm64": {
         "url": "https://github.com/EthanDot666/winc-code-runner/releases/download/v0.7.0/winc-code-runner-0.7.0-linux-arm64.zip",
-        "size": 1401093,
-        "sha256": "36137d8e46206aba9664769d2f307997607a1ae370b4d979b8132da7ba1e51dc"
+        "size": 1400562,
+        "sha256": "ae7ea6d660fee5aec533b04f8d183ead6971659f9db744da1e078dde470a8e02"
       },
       "windows-arm64": {
         "url": "https://github.com/EthanDot666/winc-code-runner/releases/download/v0.7.0/winc-code-runner-0.7.0-windows-arm64.zip",
-        "size": 1442393,
-        "sha256": "333515b8617653018b990d284110f65befd03697c5b0cf940d3400095471e28c"
+        "size": 1442030,
+        "sha256": "a600166465e81dfe6ede5e6ba4edabafa169dd9e0736ffe00b3c85b56a1fd50d"
       }
     }
   }

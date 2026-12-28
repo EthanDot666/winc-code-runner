@@ -19,7 +19,9 @@ jobs:
           cache: false
       - name: Go unit tests and vet
         env:
-          GO111MODULE: 'off'
+          GO111MODULE: 'on'
+          GOTOOLCHAIN: local
+          GOPROXY: 'off'
         run: go test ./src && go vet ./src
       - name: Rebuild candidate runtime archives
         run: |

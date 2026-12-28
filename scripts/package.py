@@ -31,7 +31,7 @@ def main():
             name="winc-code-runner"+(".exe" if system=="windows" else "")
             binary=pathlib.Path(tmp)/(system+"-"+arch)/name
             binary.parent.mkdir()
-            env=dict(os.environ,GOOS=system,GOARCH=arch,GO111MODULE="off",CGO_ENABLED="0")
+            env=dict(os.environ,GOOS=system,GOARCH=arch,GO111MODULE="on",GOTOOLCHAIN="local",GOPROXY="off",CGO_ENABLED="0")
             subprocess.run(["go","build","-trimpath","-buildvcs=false","-ldflags=-s -w -buildid=","-o",str(binary),"./src"],cwd=ROOT,env=env,check=True)
             data=binary.read_bytes()
             archkey=system+"-"+keyarch

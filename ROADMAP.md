@@ -20,7 +20,7 @@ Round goal sent via Feishu at 20:34 UTC+08. Added per-language executable/argume
 
 ## 2026-12-28 Round 5 — Distribution and CI readiness (v0.7.0)
 
-Round goal confirmed by Feishu 20:40 UTC+08. Canonical plugin directory, separate deterministic Windows/Linux x64 and arm64 runtime archives, SHA/size/architecture/license checks, combined stable portable ZIP, complete source plus fixed official GitHub Actions, local TOML dry-run. No marketplace PR or listing. Local stable Winc CLI checks both manifests (0 errors, 0 warnings). CI publication status recorded separately after workflow result.
+Round goal confirmed by Feishu 20:40 UTC+08. Canonical plugin directory, separate deterministic Windows/Linux x64 and arm64 runtime archives, SHA/size/architecture/license checks, combined stable portable ZIP, complete source plus fixed official GitHub Actions, local TOML dry-run. No marketplace PR or listing. Local stable Winc CLI checks both manifests (0 errors, 0 warnings). First CI builds proved host-path-dependent Go module-off import paths despite -trimpath. Added dependency-free go.mod (fixed canonical module path), local toolchain and offline build policy to eliminate this difference; only a fully passing CI run is eligible for release.
 
 ## Proposed next round — Native configuration usability (not started)
 
