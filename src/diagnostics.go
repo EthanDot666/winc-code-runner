@@ -75,13 +75,19 @@ func diagnosticKind(r terminalRun) string {
 			return "go"
 		case "make":
 			return "c"
+		case "sbt", "maven", "maven-wrapper", "gradle", "gradle-wrapper":
+			return "jvm"
 		}
+	} else if mode == "run" && fileExt(runFlag(r.Argv, "file")) == "scala" {
+		return "jvm"
 	} else if mode == "generic" {
 		switch id {
 		case "c", "cpp":
 			return "c"
 		case "go", "rust", "python":
 			return id
+		case "java", "scala-cli":
+			return "jvm"
 		}
 	}
 	return ""
@@ -125,6 +131,8 @@ func allowedDiagnosticExtension(kind, file string) bool {
 		return fileExt(file) == "rs"
 	case "python":
 		return fileExt(file) == "py"
+	case "jvm":
+		return contains([]string{"scala", "sc", "java"}, fileExt(file))
 	}
 	return false
 }
@@ -159,7 +167,7 @@ func parseRunDiagnostics(r terminalRun, output string) []runDiagnostic {
 			return
 		}
 		path = strings.TrimSpace(path)
-		if len(path) > 4096 || path == "" || strings.ContainsRune(path, '\x00') {
+		if len(path) > 4096 || path == "" || strings.IndexFunc(path, unicode.IsControl) >= 0 {
 			return
 		}
 		line, col := parseOrdinal(l), parseOrdinal(c)
@@ -194,6 +202,7 @@ func parseRunDiagnostics(r terminalRun, output string) []runDiagnostic {
 		keyset[k] = true
 		raw = append(raw, runDiagnostic{path, message, severity, code, line, col, info.ModTime(), info.Size()})
 	}
+	var jvm jvmParser
 	pendingRust := []string(nil)
 	pythonPath, pythonLine := "", ""
 	for line := range lines {
@@ -201,9 +210,14 @@ func parseRunDiagnostics(r terminalRun, output string) []runDiagnostic {
 			break
 		}
 		if len(line) > 8192 {
+			if kind == "jvm" {
+				jvm.flush(add)
+			}
 			continue
 		}
 		switch kind {
+		case "jvm":
+			jvm.feed(line, add)
 		case "c":
 			if m := cLocation.FindStringSubmatch(line); m != nil {
 				add(m[1], m[2], m[3], m[4], m[5], "")
@@ -239,6 +253,9 @@ func parseRunDiagnostics(r terminalRun, output string) []runDiagnostic {
 				pythonPath, pythonLine = "", ""
 			}
 		}
+	}
+	if kind == "jvm" {
+		jvm.flush(add)
 	}
 	// Map reported columns only on unambiguous ASCII lines, otherwise use the
 	// line start: compilers disagree on byte/display/Unicode columns. Verify

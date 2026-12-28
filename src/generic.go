@@ -375,7 +375,7 @@ func executePlan(steps [][]string, cwd string, in io.Reader, out, errOut io.Writ
 		command.Stdout = out
 		command.Stderr = errOut
 		launcher := strings.TrimSuffix(strings.ToLower(filepath.Base(command.Path)), ".exe")
-		if launcher == "java" {
+		if launcher == "java" || launcher == "javac" {
 			if forceUTF8 {
 				command.Env = utf8Environment(os.Environ())
 			}

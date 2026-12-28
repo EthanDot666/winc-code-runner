@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.12.0 — Scala/sbt/JVM failure diagnostics
+- Opt-in JVM compiler locations for Java/javac, Scala CLI, pure sbt line runMain/project compile/test and Maven/Gradle known formats.
+- Distinguish Scala 3 dotc zero-based columns from one-based Scala 2/Zinc/Maven and javac caret positions; bounded multi-line summary, source echo excluded.
+- Actual javac/source launcher and local cached Scala2/3 compilers, real isolated offline sbt compilation/runMain failures, native Problems and jumps validated. Windows native actual Java compilation and controlled Scala diagnostics, not Windows sbt compilation.
+
 ## v0.11.0 — Project task arguments and read-only preview
 - Run Project + Args, Preview Project and Preview Project + Args native picker chains, with cancellation before launch.
 - Global project flags/tail and per-tool/per-task settings; wrapper inherits base then own overrides.
