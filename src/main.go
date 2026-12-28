@@ -1,4 +1,4 @@
-// Dot sbt File Run: run a selected main object in the current Scala file.
+// Winc Code Runner: run a selected main object in the current Scala file.
 package main
 
 import (
@@ -139,24 +139,41 @@ func chooseEntry(entries []Entry, chooser func([]Entry) (int, bool)) (Entry, boo
 	return entries[i], true
 }
 func run() error {
-	mode := flag.String("mode", "run", "run, list or rpc")
+	mode := flag.String("mode", "run", "run, list, generic or rpc")
 	selected := flag.String("entry", "", "exact main class selected by line marker")
 	selectedLine := flag.Int("line", 0, "selected entry line")
 	digest := flag.String("source-sha256", "", "expected normalized saved source digest")
-	file := flag.String("file", "", "current Scala source file")
+	file := flag.String("file", "", "current source file")
 	root := flag.String("root", "", "opened sbt project root")
 	project := flag.String("project", "", "optional sbt subproject ID")
 	terminal := flag.Bool("terminal", false, "force numbered selection instead of Windows popup")
 	version := flag.Bool("version", false, "show version")
+	profileID := flag.String("profile", "", "generic runner template")
+	cwd := flag.String("cwd", "", "generic runner working directory")
+	executors := flag.String("executors", "", "explicit executor JSON")
+	selection := flag.String("selection-base64", "", "explicit selected script snapshot")
 	programArgs := flag.String("args", "", "arguments for Scala main (not sbt options)")
 	utf8Output := flag.Bool("utf8", true, "temporarily use UTF-8 on Windows")
 	flag.Parse()
 	if *version {
-		fmt.Println("Dot sbt File Run 0.2.0")
+		fmt.Println("Winc Code Runner 0.3.0")
 		return nil
 	}
 	if *mode == "rpc" {
 		return serveRPC(os.Stdin, os.Stdout)
+	}
+	if *mode == "discover" {
+		if !filepath.IsAbs(*root) {
+			return errors.New("invalid sbt root")
+		}
+		restore := configureConsoleUTF8(*utf8Output)
+		defer restore()
+		return executeSbt(*root, "show Compile / discoveredMainClasses", *utf8Output)
+	}
+	if *mode == "generic" {
+		restore := configureConsoleUTF8(*utf8Output)
+		defer restore()
+		return runGeneric(*root, *file, *cwd, *profileID, *programArgs, *executors, *selection, *utf8Output)
 	}
 	if *mode != "run" && *mode != "list" {
 		return errors.New("unknown mode")
@@ -191,7 +208,7 @@ func run() error {
 			return err
 		}
 		command := composeRunMain(task, entry.Class, args)
-		fmt.Printf("[Dot sbt] %s\n", command)
+		fmt.Printf("[Code Runner/sbt] %s\n", command)
 		return executeSbt(*root, command, *utf8Output)
 	}
 	if len(entries) == 0 {
@@ -211,12 +228,12 @@ func run() error {
 		return nil
 	}
 	command := composeRunMain(task, entry.Class, args)
-	fmt.Printf("[Dot sbt] %s\n", command)
+	fmt.Printf("[Code Runner/sbt] %s\n", command)
 	return executeSbt(*root, command, *utf8Output)
 }
 func main() {
 	if err := run(); err != nil {
-		fmt.Fprintln(os.Stderr, "[Dot sbt]", err)
+		fmt.Fprintln(os.Stderr, "[Code Runner/sbt]", err)
 		os.Exit(1)
 	}
 }

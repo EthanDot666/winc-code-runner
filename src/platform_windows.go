@@ -23,7 +23,7 @@ func nativeChoose(entries []Entry) (int, bool, bool) {
 	}
 	// Own the menu in this helper's own hidden tool window; do not inject into Winc.
 	class, _ := syscall.UTF16PtrFromString("STATIC")
-	title, _ := syscall.UTF16PtrFromString("Dot sbt File Run")
+	title, _ := syscall.UTF16PtrFromString("Winc Code Runner")
 	hwnd, _, _ := user32.NewProc("CreateWindowExW").Call(0x80, uintptr(unsafe.Pointer(class)), uintptr(unsafe.Pointer(title)), 0x80000000, uintptr(pt.X), uintptr(pt.Y), 1, 1, 0, 0, 0, 0)
 	if hwnd == 0 {
 		return 0, false, false

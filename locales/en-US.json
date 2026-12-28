@@ -1,9 +1,9 @@
 {
-  "plugin.name": "Dot sbt File Run",
-  "plugin.description": "Run individual Scala main classes from clickable line decorations using pure sbt, with toolbar fallback.",
-  "command.run": "Dot: Run Main from Current Scala File",
-  "command.discover": "Dot: Show Compiled sbt Main Classes",
-  "button.run": "Run ▾",
-  "command.runArgs": "Dot: Run Current Scala File with Arguments",
-  "button.runArgs": "Run + Args"
+  "plugin.name": "Winc Code Runner",
+  "plugin.description": "Native multi-language runner with configurable templates and sbt line-level Run.",
+  "command.run": "Code Runner: Run File",
+  "command.runArgs": "Code Runner: Run with Arguments",
+  "command.template": "Code Runner: Run with Template",
+  "command.selection": "Code Runner: Run Selected Script",
+  "command.discover": "Code Runner: Show sbt Main Classes"
 }

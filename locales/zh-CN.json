@@ -1,9 +1,9 @@
 {
-  "plugin.name": "Dot Scala 文件运行器",
-  "plugin.description": "在 Scala 入口行显示 Run 和 Run + Args，使用纯 sbt；保留工具栏运行入口。",
-  "command.run": "Dot：从当前 Scala 文件运行",
-  "command.discover": "Dot：查看 sbt 编译后的主类",
-  "button.run": "Run ▾",
-  "command.runArgs": "Dot：带参数运行当前 Scala 文件",
-  "button.runArgs": "Run + Args"
+  "plugin.name": "Winc Code Runner",
+  "plugin.description": "轻量原生通用运行器，可一键选用语言模板及自定义执行命令；保留 Scala sbt 行级 Run。",
+  "command.run": "Code Runner：运行当前文件",
+  "command.runArgs": "Code Runner：带参数运行",
+  "command.template": "Code Runner：选用模板运行",
+  "command.selection": "Code Runner：运行选中脚本",
+  "command.discover": "Code Runner：查看 sbt 主类"
 }

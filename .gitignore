@@ -1,0 +1,4 @@
+/bin/
+/dist/
+/winc-code-runner-*.zip
+/tests/__pycache__/

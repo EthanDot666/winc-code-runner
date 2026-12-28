@@ -1,14 +1,14 @@
-# 0.2.0
-- Winc stable 0.4.0 code plugin API; per-entry clickable Run and Run + Args; a gutter Run icon.
-- Revision-aware document snapshots and incremental changes, stale click/input cancellation.
-- Winc native terminal save-all and exact class / saved source digest revalidation.
-- Keep toolbar/menu fallback, existing file scanner, sbt subproject setting, default/one-time args, and opt-out Windows UTF-8.
-- No Metals or Scala CLI; no extra resident JVM.
+# Changelog
 
-# 0.1.1
-- Default main arguments and per-run argument input.
-- Temporary Windows UTF-8 console/JVM encoding, opt-out.
-- Keep current-file main selection; no Metals, no Scala CLI.
+## v0.3.0 — Winc Code Runner (2026-12-28)
+- Converted the existing pure sbt runner into a general native code runner.
+- Added auto/explicit fixed language templates and native template selection.
+- Added custom per-extension argv arrays with multi-step commands, working directory and parameters.
+- Added independent script selection run via in-memory Winc snapshot.
+- Preserved original Scala scanner, exact line-level sbt runMain and selected main re-validation.
+- Kept internal plugin ID and original sbt setting keys for upgrading.
+- New code uses MITNC-1.0; prior MIT release retained.
 
-# 0.1.0
-Winc 0.3.1030 stable: current-file entry selection and sbt invocation.
+## v0.2.0 — original sbt runner (MIT)
+- Stable Winc 0.4.0 supported native line-level Run and Run + Args decorations.
+- Source digest validation, toolbar fallback, sbt multi-entry and arguments.

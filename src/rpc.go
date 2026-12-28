@@ -33,13 +33,19 @@ type place struct {
 	Remote json.RawMessage `json:"remote"`
 }
 type runSettings struct {
-	ProjectID   string `json:"projectId"`
-	ProgramArgs string `json:"programArgs"`
-	ForceUTF8   bool   `json:"forceUTF8"`
+	ProjectID        string `json:"projectId"`
+	ProgramArgs      string `json:"programArgs"`
+	ForceUTF8        bool   `json:"forceUTF8"`
+	TerminalChoice   bool   `json:"terminalChoice"`
+	DefaultProfile   string `json:"defaultProfile"`
+	ScalaProfile     string `json:"scalaProfile"`
+	WorkingDirectory string `json:"workingDirectory"`
+	CustomDirectory  string `json:"customDirectory"`
+	CustomExecutors  string `json:"customExecutors"`
 }
 
 func decodeSettings(raw json.RawMessage) runSettings {
-	s := runSettings{ForceUTF8: true}
+	s := runSettings{ForceUTF8: true, DefaultProfile: "auto", ScalaProfile: "auto", WorkingDirectory: "file"}
 	if len(raw) > 0 {
 		_ = json.Unmarshal(raw, &s)
 	}
@@ -106,19 +112,20 @@ type pendingInput struct {
 	settings runSettings
 }
 type rpcHost struct {
-	out        io.Writer
-	root       string
-	executable string
-	locale     string
-	settings   runSettings
-	docs       map[uint64]*docState
-	pending    map[uint64]pendingInput
+	out         io.Writer
+	root        string
+	executable  string
+	locale      string
+	settings    runSettings
+	docs        map[uint64]*docState
+	pending     map[uint64]pendingInput
+	filePending map[uint64]fileAction
 
 	next uint64
 }
 
 func newHost(out io.Writer, exe string) *rpcHost {
-	return &rpcHost{out: out, executable: exe, settings: runSettings{ForceUTF8: true}, docs: map[uint64]*docState{}, pending: map[uint64]pendingInput{}}
+	return &rpcHost{out: out, executable: exe, settings: runSettings{ForceUTF8: true}, docs: map[uint64]*docState{}, pending: map[uint64]pendingInput{}, filePending: map[uint64]fileAction{}}
 }
 func isLocal(p string, remote json.RawMessage) bool {
 	return filepath.IsAbs(p) && (len(remote) == 0 || string(remote) == "null")
@@ -149,28 +156,30 @@ func (h *rpcHost) decorations(id uint64, d *docState) error {
 	d.choices = map[string]choice{}
 	items := []decoration{}
 	if d.valid && len(d.text) <= maxSource {
-		if _, err := taskFor(h.root, d.path, ""); err == nil {
-			entries := entriesFor(d.text)
-			// Cap the number while maintaining deterministic, unique revision-bound IDs.
-			if len(entries) > 2000 {
-				entries = entries[:2000]
-			}
-			perLine := map[int]int{}
-			for _, e := range entries {
-				perLine[e.Line]++
-			}
-			for i, e := range entries {
-				for _, a := range []bool{false, true} {
-					label, icon := "Run", "winc:run"
-					if a {
-						label, icon = "Run + Args", ""
+		if h.isSbt(d.path) {
+			if _, err := taskFor(sbtRoot(h.root, d.path), d.path, ""); err == nil {
+				entries := entriesFor(d.text)
+				// Cap the number while maintaining deterministic, unique revision-bound IDs.
+				if len(entries) > 2000 {
+					entries = entries[:2000]
+				}
+				perLine := map[int]int{}
+				for _, e := range entries {
+					perLine[e.Line]++
+				}
+				for i, e := range entries {
+					for _, a := range []bool{false, true} {
+						label, icon := "Run", "winc:run"
+						if a {
+							label, icon = "Run + Args", ""
+						}
+						if perLine[e.Line] > 1 {
+							label += " " + e.Class
+						}
+						key := fmt.Sprintf("%d:%d:%d:%t", id, d.revision, i, a)
+						d.choices[key] = choice{Entry: e, WithArgs: a}
+						items = append(items, decoration{Line: e.Line, Text: label, Icon: icon, ID: key, Tooltip: label + " " + e.Class + " (sbt)", Color: "accent"})
 					}
-					if perLine[e.Line] > 1 {
-						label += " " + e.Class
-					}
-					key := fmt.Sprintf("%d:%d:%d:%t", id, d.revision, i, a)
-					d.choices[key] = choice{Entry: e, WithArgs: a}
-					items = append(items, decoration{Line: e.Line, Text: label, Icon: icon, ID: key, Tooltip: label + " " + e.Class + " (sbt)", Color: "accent"})
 				}
 			}
 		}
@@ -199,6 +208,7 @@ func (h *rpcHost) setWorkspace(p place) error {
 	}
 	// Pending dialog answers are no longer valid in another project.
 	h.pending = map[uint64]pendingInput{}
+	h.filePending = map[uint64]fileAction{}
 	h.root = root
 	for id, d := range h.docs {
 		if e := h.decorations(id, d); e != nil {
@@ -294,7 +304,10 @@ func (h *rpcHost) lookup(p clickParams) (*docState, choice, bool) {
 	if !ok || c.Entry.Line != p.Line || p.Item != "" {
 		return nil, choice{}, false
 	}
-	if _, err := taskFor(h.root, d.path, h.settings.ProjectID); err != nil {
+	if !h.isSbt(d.path) {
+		return nil, choice{}, false
+	}
+	if _, err := taskFor(sbtRoot(h.root, d.path), d.path, h.settings.ProjectID); err != nil {
 		return nil, choice{}, false
 	}
 	return d, c, true
@@ -302,24 +315,25 @@ func (h *rpcHost) lookup(p clickParams) (*docState, choice, bool) {
 func (h *rpcHost) launch(p clickParams, args string) error {
 	d, c, ok := h.lookup(p)
 	if !ok {
-		return h.notice("Dot sbt: stale Run marker or invalid sbt project; click the current marker again.")
+		return h.notice("Code Runner/sbt: stale Run marker or invalid sbt project; click the current marker again.")
 	}
 	if _, err := parseProgramArgs(args); err != nil {
-		return h.notice("Dot sbt: " + err.Error())
+		return h.notice("Code Runner/sbt: " + err.Error())
 	}
 	// Launch the same bundled native helper through Winc's terminal. It checks
 	// the selected main and saved source digest again AFTER Winc saves documents.
-	argv := []string{h.executable, "--mode=run", "--file", d.path, "--root", h.root, "--project=" + h.settings.ProjectID, "--entry=" + c.Entry.Class, "--line=" + strconv.Itoa(c.Entry.Line), "--source-sha256=" + sourceHash(d.text), "--args=" + args, "--utf8=" + strconv.FormatBool(h.settings.ForceUTF8)}
-	_, err := h.request("winc/openTerminal", map[string]any{"argv": argv, "cwd": map[string]string{"path": h.root}, "save": "all", "show": true, "title": "sbt: " + c.Entry.Class})
+	root := sbtRoot(h.root, d.path)
+	argv := []string{h.executable, "--mode=run", "--file", d.path, "--root", root, "--project=" + h.settings.ProjectID, "--entry=" + c.Entry.Class, "--line=" + strconv.Itoa(c.Entry.Line), "--source-sha256=" + sourceHash(d.text), "--args=" + args, "--utf8=" + strconv.FormatBool(h.settings.ForceUTF8)}
+	_, err := h.request("winc/openTerminal", map[string]any{"argv": argv, "cwd": map[string]string{"path": root}, "save": "all", "show": true, "title": "sbt: " + c.Entry.Class})
 	return err
 }
 func (h *rpcHost) onClick(p clickParams) error {
 	_, c, ok := h.lookup(p)
 	if !ok {
-		return h.notice("Dot sbt: stale Run marker or invalid project; click the current marker again.")
+		return h.notice("Code Runner/sbt: stale Run marker or invalid project; click the current marker again.")
 	}
 	if c.WithArgs {
-		if len(h.pending) > 0 {
+		if len(h.pending) > 0 || len(h.filePending) > 0 {
 			return nil
 		} // Winc can display one plugin input dialog at once.
 		id, e := h.request("winc/showInput", map[string]any{"title": "Run " + c.Entry.Class + " with arguments", "value": h.settings.ProgramArgs, "placeholder": "--xlen 64 --name \"My design\""})
@@ -335,6 +349,10 @@ func (h *rpcHost) onResponse(e rpcEnvelope) error {
 	if json.Unmarshal(e.ID, &id) != nil {
 		return nil
 	}
+	if p, ok := h.filePending[id]; ok {
+		delete(h.filePending, id)
+		return h.fileResponse(p, e)
+	}
 	p, ok := h.pending[id]
 	if ok {
 		delete(h.pending, id)
@@ -348,7 +366,7 @@ func (h *rpcHost) onResponse(e rpcEnvelope) error {
 			return nil
 		}
 		if p.root != h.root || p.settings != h.settings {
-			return h.notice("Dot sbt: project/settings changed; click Run + Args again.")
+			return h.notice("Code Runner/sbt: project/settings changed; click Run + Args again.")
 		}
 		return h.launch(p.click, *result.Value)
 	}
@@ -360,7 +378,7 @@ func (h *rpcHost) onResponse(e rpcEnvelope) error {
 			Message string `json:"message"`
 		}
 		if json.Unmarshal(e.Error, &v) == nil && v.Message != "" {
-			return h.notice("Dot sbt: " + v.Message)
+			return h.notice("Code Runner/sbt: " + v.Message)
 		}
 	}
 	return nil
@@ -389,6 +407,11 @@ func (h *rpcHost) handle(e rpcEnvelope) error {
 			return nil
 		}
 		h.settings = decodeSettings(p.Settings)
+		for id, d := range h.docs {
+			if e := h.decorations(id, d); e != nil {
+				return e
+			}
+		}
 		return nil
 	case "winc/workspaceChanged":
 		var p place
@@ -416,6 +439,12 @@ func (h *rpcHost) handle(e rpcEnvelope) error {
 			delete(h.docs, p.Document)
 		}
 		return nil
+	case "winc/action":
+		var p actionParams
+		if json.Unmarshal(e.Params, &p) != nil {
+			return nil
+		}
+		return h.onAction(p)
 	case "winc/decorationClicked":
 		var p clickParams
 		if json.Unmarshal(e.Params, &p) != nil {
