@@ -20,8 +20,12 @@ Round goal sent via Feishu at 20:34 UTC+08. Added per-language executable/argume
 
 ## 2026-12-28 Round 5 — Distribution and CI readiness (v0.7.0)
 
-Round goal confirmed by Feishu 20:40 UTC+08. Canonical plugin directory, separate deterministic Windows/Linux x64 and arm64 runtime archives, SHA/size/architecture/license checks, combined stable portable ZIP, complete source plus fixed official GitHub Actions, local TOML dry-run. No marketplace PR or listing. Local stable Winc CLI checks both manifests (0 errors, 0 warnings). First CI builds proved host-path-dependent Go module-off import paths despite -trimpath. Added dependency-free go.mod (fixed canonical module path), local toolchain and offline build policy to eliminate this difference; only a fully passing CI run is eligible for release.
+Round goal confirmed by Feishu 20:40 UTC+08. Canonical plugin directory, separate deterministic Windows/Linux x64 and arm64 runtime archives, SHA/size/architecture/license checks, combined stable portable ZIP, complete source plus fixed official GitHub Actions, local TOML dry-run. No marketplace PR or listing. Local stable Winc CLI checks both manifests (0 errors, 0 warnings). First CI builds proved host-path-dependent Go module-off import paths despite -trimpath. Added dependency-free go.mod (fixed canonical module path), local toolchain and offline build policy to eliminate this difference; CI run 52297975565 passed in full; all five local and CI ZIPs matched byte-for-byte and v0.7.0 released at commit a552ea2.
 
-## Proposed next round — Native configuration usability (not started)
+## 2026-12-28 Round 6 — Native configuration usability (v0.8.0)
 
-Improve settings discovery and usability for language profiles; add optional settings-driven runtime/check-tool diagnostics and a named template preview picker, without running commands automatically. Confirm stable API and add regression coverage. Announce before beginning.
+Feishu goal announced at 20:50 UTC+08. Separate explicit native preview-template picker (including arbitrary named templates), no execution on choice/cancel; per-step tools/path/status and generated/deferred output checks; isolated config errors (unknown fields, invalid args/cwd/placeholders), valid sibling templates/overrides remain usable; project wrapper checks only stat. Stable Winc source itself tests chained quick-pick requests. Added native protocol regression for no side effects, malformed sibling and healthy execution. Preserve all older functions, four architecture ZIP pins and combined stable 0.4.0 ZIP.
+
+## Proposed next round — Rich file runner controls (not started)
+
+Add opt-in environment variable and compiler option configuration through owner-provided argv/env settings, explicit per-run controls and preview, without storing secrets/history output on disk or mutating system PATH. Keep sbt independent and validate compatibility on stable Winc only. Announce before beginning.

@@ -4,7 +4,6 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -53,43 +52,8 @@ func (h *rpcHost) onAction(p actionParams) error {
 	case "rerun":
 		return h.rerun()
 	case "check-tools":
-		if len(h.filePending) > 0 || len(h.pending) > 0 {
-			return h.notice("Code Runner: finish the current choice first.")
-		}
-		items := []map[string]string{}
-		for _, profile := range profiles {
-			if profile.ID == "auto" || profile.ID == "custom" {
-				continue
-			}
-			value := profileTool(profile.ID)
-			if profile.ID != "scala-sbt" {
-				if steps, _, e := h.settings.configuredPlan(profile.ID, "", false); e == nil {
-					value, _ = exec.LookPath(steps[0][0])
-				} else {
-					return h.notice(e.Error())
-				}
-			}
-			label := profile.Label + " · AVAILABLE"
-			if value == "" {
-				label = profile.Label + " · MISSING"
-				value = "Not on PATH / 未检测到，请安装对应工具"
-			}
-			items = append(items, map[string]string{"label": label, "detail": value})
-		}
-		for _, kind := range []string{"cargo", "go", "npm", "maven", "gradle", "make", "sbt"} {
-			v, e := projectExecutable("", "", kind)
-			label := kind + " · AVAILABLE"
-			if e != nil {
-				label = kind + " · MISSING"
-				v = "Not on PATH / 未检测到"
-			}
-			items = append(items, map[string]string{"label": label, "detail": v})
-		}
-		req, e := h.request("winc/showPick", map[string]any{"title": "Code Runner · Local tool availability / 工具探测", "items": items})
-		if e == nil {
-			h.filePending[req] = fileAction{Kind: "tools", Settings: h.settings, Root: h.root}
-		}
-		return e
+		return h.checkTools(p)
+
 	}
 	if p.Action == "run-project" && p.Context.Path == "" && h.root != "" {
 		p.Context.Path = h.root
@@ -143,7 +107,7 @@ func (h *rpcHost) onAction(p actionParams) error {
 			h.filePending[id] = a
 		}
 		return e
-	case "run-template":
+	case "run-template", "preview-template":
 		items := []map[string]string{}
 		choices, err := a.Settings.templateChoices()
 		if err != nil {
@@ -153,7 +117,11 @@ func (h *rpcHost) onAction(p actionParams) error {
 		for _, p := range choices {
 			items = append(items, map[string]string{"label": p.Label, "detail": p.Detail})
 		}
-		id, e := h.request("winc/showPick", map[string]any{"title": "Code Runner · Run with Template / 选用运行模板", "items": items})
+		title := "Code Runner · Run with Template / 选用运行模板"
+		if p.Action == "preview-template" {
+			title = "Code Runner · Preview Template / 选择仅预览模板"
+		}
+		id, e := h.request("winc/showPick", map[string]any{"title": title, "items": items})
 		if e == nil {
 			h.filePending[id] = a
 		}
@@ -251,14 +219,21 @@ func (h *rpcHost) fileResponse(a fileAction, e rpcEnvelope) error {
 		}
 		a.Args = *r.Value
 		return h.runFile(a, "")
-	case "run-template":
+	case "run-template", "preview-template":
 		var r struct {
 			Index *int `json:"index"`
 		}
 		if json.Unmarshal(e.Result, &r) != nil || r.Index == nil || *r.Index < 0 || *r.Index >= len(a.TemplateIDs) {
 			return nil
 		}
-		a.Profile = a.TemplateIDs[*r.Index].ID
+		choice := a.TemplateIDs[*r.Index]
+		if strings.HasPrefix(choice.ID, "config-error:") {
+			return h.notice("Code Runner: " + choice.Detail)
+		}
+		a.Profile = choice.ID
+		if a.Kind == "preview-template" {
+			a.Kind = "preview-run"
+		}
 		return h.runFile(a, "")
 	case "run-selection":
 		var r struct {

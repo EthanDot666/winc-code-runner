@@ -43,3 +43,43 @@ func TestTemplateValidationAndPreviewLength(t *testing.T) {
 		t.Fatalf("%v", rows)
 	}
 }
+
+func TestSiblingConfigurationIsolation(t *testing.T) {
+	s := decodeSettings(nil)
+	s.LanguageOverrides = `{"python":{"tool":"my-python"},"cpp":{"unknown":true},"java":null}`
+	p, _, e := s.configuredPlan("python", "example.py", false)
+	if e != nil || p[0][0] != "my-python" {
+		t.Fatalf("%v %v", p, e)
+	}
+	for _, id := range []string{"cpp", "java"} {
+		if _, _, e = s.configuredPlan(id, "example", false); e == nil {
+			t.Fatalf("accepted malformed %s", id)
+		}
+	}
+	s.NamedTemplates = `{"Good":{"steps":[["echo","hi"]]},"Bad":{"steps":[["echo","${does-not-exist}"]]}}`
+	options, e := s.templateChoices()
+	if e != nil || options[len(options)-2].ID != "config-error:named:Bad" {
+		t.Fatalf("%v %v", options, e)
+	}
+	p, _, e = s.configuredPlan("named:Good", "example", false)
+	if e != nil || p[0][0] != "echo" {
+		t.Fatalf("%v %v", p, e)
+	}
+	if _, _, e = s.configuredPlan("named:Bad", "example", false); e == nil {
+		t.Fatal("accepted invalid placeholder")
+	}
+}
+func TestToolStatusTemporaryAndDeferred(t *testing.T) {
+	if v, _ := toolStatus("<temporary-output>", ""); v != "GENERATED" {
+		t.Fatal(v)
+	}
+	if v, _ := toolStatus("<current-file>", ""); v != "DEFERRED" {
+		t.Fatal(v)
+	}
+	if v, _ := toolStatus("winc-code-runner-tool-does-not-exist-92345", ""); v != "MISSING" {
+		t.Fatal(v)
+	}
+	if v, _ := toolStatus("./relative", ""); v != "DEFERRED" {
+		t.Fatal(v)
+	}
+}

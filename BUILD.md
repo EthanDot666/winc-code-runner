@@ -11,15 +11,16 @@ env GO111MODULE=on GOTOOLCHAIN=local GOPROXY=off go vet ./src
 python3 scripts/package.py
 python3 scripts/verify_packages.py dist/registry
 mkdir -p bin
-unzip -p dist/registry/winc-code-runner-0.7.0.zip bin/winc-code-runner > bin/winc-code-runner
+unzip -p dist/registry/winc-code-runner-0.8.0.zip bin/winc-code-runner > bin/winc-code-runner
 chmod +x bin/winc-code-runner
 python3 tests/template_integration.py bin/winc-code-runner
+python3 tests/config_integration.py bin/winc-code-runner
 python3 tests/runner_integration.py bin/winc-code-runner
 python3 tests/project_integration.py bin/winc-code-runner
 python3 tests/diagnostic_integration.py bin/winc-code-runner
 winc plugin check plugins/code-runner
 mkdir -p dist/legacy-check
-unzip -qo dist/registry/winc-code-runner-0.7.0.zip -d dist/legacy-check
+unzip -qo dist/registry/winc-code-runner-0.8.0.zip -d dist/legacy-check
 winc plugin check dist/legacy-check
 ```
 

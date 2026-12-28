@@ -4,8 +4,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
-	"sort"
 	"strings"
 )
 
@@ -33,7 +33,17 @@ func readOverrides(raw string) (map[string]languageOverride, error) {
 	if err := json.Unmarshal([]byte(raw), &m); err != nil || m == nil {
 		return nil, errors.New("invalid language overrides JSON")
 	}
+	raws, err := configEntries(raw, 64)
+	if err != nil {
+		return nil, err
+	}
 	for id, v := range m {
+		if e := validateFields(raws[id], "tool", "args", "cwd", "directory"); e != nil {
+			return nil, fmt.Errorf("%s: %w", id, e)
+		}
+		if e := validateOverride(v); e != nil {
+			return nil, fmt.Errorf("%s: %w", id, e)
+		}
 		if !validProfile(id) || id == "auto" || id == "custom" || id == "scala-sbt" {
 			return nil, fmt.Errorf("invalid language override %q (sbt has separate settings)", id)
 		}
@@ -57,7 +67,20 @@ func readNamed(raw string) (map[string]namedTemplate, error) {
 	if len(m) > 32 {
 		return nil, errors.New("at most 32 named templates")
 	}
+	raws, err := configEntries(raw, 32)
+	if err != nil {
+		return nil, err
+	}
 	for name, v := range m {
+		if e := validateFields(raws[name], "steps", "args", "cwd", "directory"); e != nil {
+			return nil, fmt.Errorf("%s: %w", name, e)
+		}
+		if e := validateOverride(languageOverride{Args: v.Args, Cwd: v.Cwd, Directory: v.Directory}); e != nil {
+			return nil, fmt.Errorf("%s: %w", name, e)
+		}
+		if e := validatePlaceholders(v.Steps); e != nil {
+			return nil, fmt.Errorf("%s: %w", name, e)
+		}
 		if strings.TrimSpace(name) != name || name == "" || len(name) > 80 || strings.ContainsAny(name, "\x00\r\n") {
 			return nil, errors.New("invalid template name")
 		}
@@ -69,18 +92,17 @@ func readNamed(raw string) (map[string]namedTemplate, error) {
 	return m, nil
 }
 func (s runSettings) templateChoices() ([]profile, error) {
-	m, e := readNamed(s.NamedTemplates)
-	if e != nil {
-		return nil, e
-	}
 	result := append([]profile(nil), profiles...)
-	names := make([]string, 0, len(m))
-	for n := range m {
-		names = append(names, n)
+	m, e := configEntries(s.NamedTemplates, 32)
+	if e != nil {
+		return append(result, profile{"config-error:named", "Named templates · CONFIG ERROR", clipText(e.Error(), 195)}), nil
 	}
-	sort.Strings(names)
-	for _, n := range names {
-		result = append(result, profile{"named:" + n, n, "Custom named template"})
+	for _, n := range keys(m) {
+		if _, e := selectedNamed(s.NamedTemplates, n); e != nil {
+			result = append(result, profile{"config-error:named:" + n, clipText(n+" · CONFIG ERROR", 195), clipText(e.Error(), 195)})
+		} else {
+			result = append(result, profile{"named:" + n, n, "Custom named template"})
+		}
 	}
 	return result, nil
 }
@@ -107,14 +129,11 @@ func (s runSettings) configuredPlan(id, file string, selection bool) ([][]string
 		if selection {
 			return nil, v, errors.New("named templates require a whole file")
 		}
-		m, e := readNamed(s.NamedTemplates)
+		n, e := selectedNamed(s.NamedTemplates, strings.TrimPrefix(id, "named:"))
 		if e != nil {
 			return nil, v, e
 		}
-		n, ok := m[strings.TrimPrefix(id, "named:")]
-		if !ok {
-			return nil, v, errors.New("unknown named template")
-		}
+
 		return n.Steps, languageOverride{Args: n.Args, Cwd: n.Cwd, Directory: n.Directory}, nil
 	}
 	steps, e := genericSteps(id, file, func() string {
@@ -126,11 +145,12 @@ func (s runSettings) configuredPlan(id, file string, selection bool) ([][]string
 	if e != nil {
 		return nil, v, e
 	}
-	m, e := readOverrides(s.LanguageOverrides)
+	if id != "custom" {
+		v, e = selectedOverride(s.LanguageOverrides, id)
+	}
 	if e != nil {
 		return nil, v, e
 	}
-	v = m[id]
 	switch id {
 	case "c":
 		if s.CCompiler == "clang" {
@@ -186,6 +206,9 @@ func previewRows(label, value string) []map[string]string {
 func (h *rpcHost) previewGeneric(a fileAction, cwd, id string, steps [][]string, args []string) error {
 	if e := verifySourceScope(a.Root, a.File); e != nil {
 		return h.notice(e.Error())
+	}
+	if st, e := os.Stat(a.File); e != nil || !st.Mode().IsRegular() {
+		return h.notice("Code Runner: expected a saved regular source file.")
 	}
 	plan, e := expandPlan(steps, planValues(a.Root, a.File, "<temporary-output>", cwd), args)
 	if e != nil {

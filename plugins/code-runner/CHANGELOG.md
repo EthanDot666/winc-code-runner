@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.8.0 — Named preview and configuration checks
+- Inspect any built-in or named template through an explicit read-only native picker.
+- Report each configured tool/step including resolved path, generated/deferred outputs, missing tools and unsupported executors without executing them.
+- Isolate malformed sibling template/override entries and identify unknown keys, invalid placeholders, argument and cwd issues.
+
 ## v0.7.0 — Native CI and distribution layout
 - Registry-ready source directory and separate platform/architecture binary ZIPs with exact metadata.
 - Retain combined x64 portable installation ZIP for Winc stable 0.4.0.
