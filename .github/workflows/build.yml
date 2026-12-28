@@ -1,0 +1,44 @@
+name: Build and verify native plugin
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
+        with:
+          go-version: '1.27.5'
+          cache: false
+      - name: Go unit tests and vet
+        env:
+          GO111MODULE: 'off'
+        run: go test ./src && go vet ./src
+      - name: Rebuild and check all pinned binary archives
+        run: python3 scripts/package.py
+      - name: Inspect package layout and checksums
+        run: python3 scripts/verify_packages.py dist/registry
+      - name: Extract stable portable ZIP and verify real native runner
+        run: |
+          mkdir -p bin
+          version=$(python3 -c 'import json;print(json.load(open("plugins/code-runner/plugin.json"))["version"])')
+          unzip -p "dist/registry/winc-code-runner-$version.zip" bin/winc-code-runner > bin/winc-code-runner
+          chmod +x bin/winc-code-runner
+          bin/winc-code-runner --version
+          python3 tests/template_integration.py bin/winc-code-runner
+          python3 tests/runner_integration.py bin/winc-code-runner
+          python3 tests/project_integration.py bin/winc-code-runner
+          python3 tests/diagnostic_integration.py bin/winc-code-runner
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: verified-release-packages
+          path: dist/registry/
+          if-no-files-found: error
+          retention-days: 14

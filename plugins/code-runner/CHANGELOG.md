@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.7.0 — Native CI and distribution layout
+- Registry-ready source directory and separate platform/architecture binary ZIPs with exact metadata.
+- Retain combined x64 portable installation ZIP for Winc stable 0.4.0.
+- Reproducible builds, native test workflow, package integrity checks and explicit data/privacy documentation.
+
 ## v0.6.0 — Per-language settings and read-only execution preview
 - Select gcc/clang and g++/clang++; override each built-in tool, default args and cwd.
 - Named multi-step native argv templates in the Winc picker; preserve extension defaults and sbt.

@@ -5,7 +5,7 @@
   "id": "dot.sbt-file-run",
   "name": "%plugin.name%",
   "description": "%plugin.description%",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "winc": ">=0.4.0",
   "license": "LicenseRef-MITNC-1.0",
   "platforms": [
@@ -438,8 +438,8 @@
   },
   "main": {
     "command": {
-      "windows": "\"${plugin:dir}/bin/winc-code-runner.exe\" --mode=rpc",
-      "linux": "\"${plugin:dir}/bin/winc-code-runner\" --mode=rpc"
+      "windows": "\"${plugin:dir}/.winc-bin/winc-code-runner.exe\" --mode=rpc",
+      "linux": "\"${plugin:dir}/.winc-bin/winc-code-runner\" --mode=rpc"
     },
     "documentPatterns": [
       "*.scala"
@@ -450,6 +450,28 @@
       "licenses/go-LICENSE.txt",
       "licenses/go-PATENTS.txt",
       "licenses/GO-THIRD-PARTY-NOTICE.txt"
-    ]
+    ],
+    "binaries": {
+      "linux-x64": {
+        "url": "https://github.com/EthanDot666/winc-code-runner/releases/download/v0.7.0/winc-code-runner-0.7.0-linux-x64.zip",
+        "size": 1554761,
+        "sha256": "9b45de47101d3b952825288637467a359c1fe22107b1ef54f4e9d922ea9b96cc"
+      },
+      "windows-x64": {
+        "url": "https://github.com/EthanDot666/winc-code-runner/releases/download/v0.7.0/winc-code-runner-0.7.0-windows-x64.zip",
+        "size": 1618854,
+        "sha256": "18be31ae7ed6f8c5c3f2740f3b165c9aca12998cb6e8fe2697848970f4abff82"
+      },
+      "linux-arm64": {
+        "url": "https://github.com/EthanDot666/winc-code-runner/releases/download/v0.7.0/winc-code-runner-0.7.0-linux-arm64.zip",
+        "size": 1401093,
+        "sha256": "36137d8e46206aba9664769d2f307997607a1ae370b4d979b8132da7ba1e51dc"
+      },
+      "windows-arm64": {
+        "url": "https://github.com/EthanDot666/winc-code-runner/releases/download/v0.7.0/winc-code-runner-0.7.0-windows-arm64.zip",
+        "size": 1442393,
+        "sha256": "333515b8617653018b990d284110f65befd03697c5b0cf940d3400095471e28c"
+      }
+    }
   }
 }

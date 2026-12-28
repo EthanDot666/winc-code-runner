@@ -18,6 +18,10 @@ Round start announced via Feishu 20:22 UTC+08. Implemented 20-run/256 KiB sessio
 
 Round goal sent via Feishu at 20:34 UTC+08. Added per-language executable/arguments/cwd override; gcc/clang and g++/clang++ dropdowns, named custom multi-step templates, original sbt settings retained; read-only preview of current default template and saved sbt entries. Actual Python executable/args/cwd and named template run through real native helper; Clang selection preview only (not installed), Winc stable protocol tests prove preview is not an execution action. Go tests/vet and prior project/file/diagnostic regressions; Windows actual GUI remains unverified.
 
-## Proposed next round — Distribution and CI readiness (not started)
+## 2026-12-28 Round 5 — Distribution and CI readiness (v0.7.0)
 
-Prepare a stable-version GitHub CI release build from full source, validate current portable archive and document formal stable Winc marketplace constraints; evaluate native main.binaries layout against registry requirements and reproducible per-platform packaging without changing marketplace listing or submitting external PR. No nightly dependency. Announce round first.
+Round goal confirmed by Feishu 20:40 UTC+08. Canonical plugin directory, separate deterministic Windows/Linux x64 and arm64 runtime archives, SHA/size/architecture/license checks, combined stable portable ZIP, complete source plus fixed official GitHub Actions, local TOML dry-run. No marketplace PR or listing. Local stable Winc CLI checks both manifests (0 errors, 0 warnings). CI publication status recorded separately after workflow result.
+
+## Proposed next round — Native configuration usability (not started)
+
+Improve settings discovery and usability for language profiles; add optional settings-driven runtime/check-tool diagnostics and a named template preview picker, without running commands automatically. Confirm stable API and add regression coverage. Announce before beginning.

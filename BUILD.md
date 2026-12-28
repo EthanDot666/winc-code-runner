@@ -1,22 +1,32 @@
-# Reproducible build
+# Build, test and release
 
-Standard-library-only Go helper, built with Go 1.27.5. Winc stable 0.4.0 (Windows/Linux x64).
+Go 1.27.5 standard-library-only native helper; support Windows and Linux x64/arm64. The older combined portable ZIP targets Windows/Linux x64 only and preserves the Winc 0.4.0 stable installation workflow.
+
+The canonical plugin folder is `plugins/code-runner/`. Its manifest points to pinned native runtime assets for use by Winc Registry. Building requires a trusted Go 1.27.5 installation and Python 3.11+; tests use installed local tools, never install extras.
 
 ```sh
-export GO111MODULE=off
-go test ./src
-go vet ./src
+env GO111MODULE=off go test ./src
+env GO111MODULE=off go vet ./src
+# Rebuild deterministic archives and check pins (no network/upload):
+python3 scripts/package.py
+python3 scripts/verify_packages.py dist/registry
 mkdir -p bin
-CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags='-s -w' -o bin/winc-code-runner ./src
-CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags='-s -w' -o bin/winc-code-runner.exe ./src
+unzip -p dist/registry/winc-code-runner-0.7.0.zip bin/winc-code-runner > bin/winc-code-runner
+chmod +x bin/winc-code-runner
 python3 tests/template_integration.py bin/winc-code-runner
 python3 tests/runner_integration.py bin/winc-code-runner
+python3 tests/project_integration.py bin/winc-code-runner
 python3 tests/diagnostic_integration.py bin/winc-code-runner
-# Project integration requires go/npm/make in PATH; use module mode.
-env -u GO111MODULE python3 tests/project_integration.py bin/winc-code-runner
-winc plugin check .
-winc plugin pack . -o winc-code-runner-0.6.0.zip
-sha256sum winc-code-runner-0.6.0.zip
+winc plugin check plugins/code-runner
+mkdir -p dist/legacy-check
+unzip -qo dist/registry/winc-code-runner-0.7.0.zip -d dist/legacy-check
+winc plugin check dist/legacy-check
 ```
 
-Winc v0.4.0 official stable CLI checks the source manifest and ZIP. Integration harness sends Winc's JSON-RPC messages (not a substitute for actual Windows GUI verification). Native tools must be installed on the host to execute examples; the harness reports missing tools as skips. `tests/integration.py --real-project` can additionally run actual sbt on a disposable public SpinalTemplateSbt checkout, if sbt is available.
+For a new release, update manifest version and helper version, then run `python3 scripts/package.py --write-pins`. Review the generated checksums, commit manifest and complete source. The GitHub Actions workflow rebuilds from source, fails closed on mismatched binary pins, runs native tests, and uploads verified runtime and combined portable ZIPs. Download CI artifacts from the passing run, verify them, and publish to the matching release without replacing prior assets. CI has no release-write token. Validate portable manifest through Winc 0.4.0 stable CLI. Do not claim GUI/architecture execution tests without running the actual architecture.
+
+## Future Registry registration (not submitted)
+
+Official [registration guide](https://github.com/DEEIX-AI/winc-registry/blob/main/.github/CONTRIBUTING.md) and [code plugin specification](https://github.com/DEEIX-AI/winc-registry/blob/main/docs/plugins/README.md) require complete source in public repository, platform/arch ZIPs produced by GitHub Actions, binary URL/size/SHA pins, exact source directory/version/full commit, and reviewer verification. Both x64 and arm64 archives are built for listed Windows and Linux. Root `src/` is complete native source; `plugins/code-runner/` contains all source manifest references, locale files and license notices. The assets unpack to Winc's `.winc-bin/`.
+
+After verified release, run `python3 scripts/registration_dry_run.py` at the intended published default-branch commit to print the exact candidate `plugins/dot.sbt-file-run.toml`. Verify full repository commit, release URLs and CI run. It makes no network changes; do not submit an upstream PR without separate authorization. No marketplace registration or availability is claimed. The official community code-plugin catalog requires a Winc version later than 0.4.0; continue using manual combined ZIP for stable 0.4.0.
