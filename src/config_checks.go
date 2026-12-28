@@ -279,11 +279,15 @@ func (h *rpcHost) checkTools(p actionParams) error {
 			continue
 		}
 		if p.ID == "scala-sbt" {
-			v := profileTool(p.ID)
+			v := profileTool(p.ID, s.launchers())
 			status := "AVAILABLE"
 			if v == "" {
 				status = "MISSING"
-				v = "sbt"
+				if _, e := s.launchers().executable("", "", "sbt"); e != nil {
+					v = e.Error()
+				} else {
+					v = "sbt"
+				}
 			}
 			items = append(items, toolRow(p.Label+" · "+status, v))
 			continue
@@ -296,7 +300,7 @@ func (h *rpcHost) checkTools(p actionParams) error {
 		items = append(items, probePlan(p.Label, steps, v, s, root, file)...)
 	}
 	for _, kind := range []string{"cargo", "go", "npm", "maven", "gradle", "make", "sbt"} {
-		v, e := projectExecutable("", "", kind)
+		v, e := projectExecutable("", "", kind, s.launchers())
 		status := "AVAILABLE"
 		if e != nil {
 			status = "MISSING"
@@ -330,6 +334,7 @@ func (h *rpcHost) checkTools(p actionParams) error {
 		}
 	}
 
+	items = append(items, s.launchers().configRows()...)
 	items = append(items, s.projectConfigRows()...)
 	for _, c := range s.namedProjectCandidates(h.root) {
 		if c.Tool == "named-project-error" {
@@ -341,7 +346,7 @@ func (h *rpcHost) checkTools(p actionParams) error {
 			items = append(items, toolRow(c.Label+" · CONFIG ERROR", e.Error()))
 			continue
 		}
-		dir, steps, e := namedProjectPlan(h.root, t, t.Args)
+		dir, steps, e := namedProjectPlan(h.root, t, t.Args, s.launchers())
 		if e != nil {
 			items = append(items, toolRow(c.Label+" · CONFIG ERROR", e.Error()))
 			continue

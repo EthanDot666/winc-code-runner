@@ -81,20 +81,20 @@ func configureConsoleUTF8(enabled bool) func() {
 }
 func executeSbt(root, task string, utf8Output bool) error {
 	if exe, err := exec.LookPath("sbt.exe"); err == nil {
-		return executeSbtPath(root, exe, task, utf8Output)
+		return executeSbtPath(root, exe, task, utf8Output, "")
 	}
 	bat, err := exec.LookPath("sbt.bat")
 	if err != nil {
 		return fmt.Errorf("sbt.bat not found on PATH: %w", err)
 	}
-	return executeSbtPath(root, bat, task, utf8Output)
+	return executeSbtPath(root, bat, task, utf8Output, "")
 }
-func executeSbtPath(root, path, task string, utf8Output bool) error {
+func executeSbtPath(root, path, task string, utf8Output bool, javaHome string) error {
 	if strings.EqualFold(filepath.Ext(path), ".exe") {
 		cmd := exec.Command(path, task)
 		cmd.Dir = root
-		if utf8Output {
-			cmd.Env = utf8Environment(os.Environ())
+		if utf8Output || javaHome != "" {
+			cmd.Env = sbtChildEnvironment(os.Environ(), javaHome, utf8Output)
 		}
 		cmd.Stdin = os.Stdin
 		cmd.Stdout = os.Stdout
@@ -119,8 +119,8 @@ func executeSbtPath(root, path, task string, utf8Output bool) error {
 	cmd := exec.Command(comspec)
 	cmd.SysProcAttr = &syscall.SysProcAttr{CmdLine: `"` + comspec + `" /D /V:OFF /S /C ""` + bat + `" ` + syscall.EscapeArg(task) + `"`}
 	cmd.Dir = root
-	if utf8Output {
-		cmd.Env = utf8Environment(os.Environ())
+	if utf8Output || javaHome != "" {
+		cmd.Env = sbtChildEnvironment(os.Environ(), javaHome, utf8Output)
 	}
 	cmd.Stdin = os.Stdin
 	cmd.Stdout = os.Stdout

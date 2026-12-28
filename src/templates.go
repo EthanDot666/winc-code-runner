@@ -263,6 +263,7 @@ func (h *rpcHost) previewSbt(a fileAction) error {
 	rows := previewRows("Template", "scala-sbt")
 	rows = append(rows, previewRows("Selection reason", a.Reason)...)
 	rows = append(rows, previewRows("Working directory", cwd)...)
+	rows = append(rows, a.Settings.launchers().sbtRows()...)
 	for _, entry := range entries {
 		rows = append(rows, previewRows("sbt entry", composeRunMain(task, entry.Class, args))...)
 		if len(rows) > 150 {

@@ -126,7 +126,7 @@ func (s runSettings) namedProjectCandidates(root string) []projectCommand {
 // commands still follow the ordinary generic-runner rejection.
 func taskAlias(s string) string {
 	switch s {
-	case "sbt", "npm", "gradle":
+	case "sbt", "npm", "gradle", "cargo", "go", "make":
 		return s
 	case "mvn":
 		return "maven"
@@ -139,7 +139,7 @@ type namedProjectStep struct {
 	Alias string
 }
 
-func namedProjectPlan(root string, t namedProjectTask, args string) (string, []namedProjectStep, error) {
+func namedProjectPlan(root string, t namedProjectTask, args string, configs ...launcherConfig) (string, []namedProjectStep, error) {
 	dir, e := taskDirectory(root, t.Directory)
 	if e != nil {
 		return "", nil, e
@@ -173,7 +173,7 @@ func namedProjectPlan(root string, t namedProjectTask, args string) (string, []n
 	for _, step := range steps {
 		alias := taskAlias(step[0])
 		if alias != "" {
-			p, e := projectExecutable(root, dir, alias)
+			p, e := projectExecutable(root, dir, alias, configs...)
 			if e != nil {
 				return "", nil, e
 			}
@@ -196,12 +196,12 @@ func namedProjectPlan(root string, t namedProjectTask, args string) (string, []n
 	}
 	return dir, out, nil
 }
-func runNamedProject(root, name, raw, args string, utf8 bool) error {
+func runNamedProject(root, name, raw, args string, utf8 bool, configs ...launcherConfig) error {
 	t, e := parseNamedProject(name, json.RawMessage(raw))
 	if e != nil {
 		return e
 	}
-	dir, steps, e := namedProjectPlan(root, t, args)
+	dir, steps, e := namedProjectPlan(root, t, args, configs...)
 	if e != nil {
 		return e
 	}
@@ -216,7 +216,11 @@ func runNamedProject(root, name, raw, args string, utf8 bool) error {
 			return errors.New("custom task working directory changed")
 		}
 		if step.Alias == "sbt" {
-			if e := executeSbtPath(dir, step.Argv[0], step.Argv[1], utf8); e != nil {
+			home, e := launcherOrDefault(configs).javaHome()
+			if e != nil {
+				return e
+			}
+			if e := executeSbtPath(dir, step.Argv[0], step.Argv[1], utf8, home); e != nil {
 				return e
 			}
 		} else if step.Alias != "" {
@@ -235,7 +239,7 @@ func (h *rpcHost) runNamedProjectChoice(a fileAction) error {
 	if e != nil {
 		return h.notice("Code Runner: " + e.Error())
 	}
-	dir, steps, e := namedProjectPlan(a.Root, t, a.ProjectOptions.Args)
+	dir, steps, e := namedProjectPlan(a.Root, t, a.ProjectOptions.Args, a.Settings.launchers())
 	if e != nil {
 		return h.notice("Code Runner: " + e.Error())
 	}
@@ -244,6 +248,9 @@ func (h *rpcHost) runNamedProjectChoice(a fileAction) error {
 		rows = append(rows, previewRows("Working directory", dir)...)
 		for i, step := range steps {
 			rows = append(rows, previewRows(fmt.Sprintf("Step %d argv", i+1), jsonArgv(step.Argv))...)
+			if step.Alias == "sbt" {
+				rows = append(rows, a.Settings.launchers().sbtRows()...)
+			}
 		}
 		if len(rows) > 150 {
 			return h.notice("Code Runner: project task preview too long.")

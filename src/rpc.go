@@ -33,6 +33,9 @@ type place struct {
 	Remote json.RawMessage `json:"remote"`
 }
 type runSettings struct {
+	SbtExecutable        string `json:"sbtExecutable"`
+	SbtJavaHome          string `json:"sbtJavaHome"`
+	ProjectExecutables   string `json:"projectExecutables"`
 	ProjectID            string `json:"projectId"`
 	ProgramArgs          string `json:"programArgs"`
 	ForceUTF8            bool   `json:"forceUTF8"`

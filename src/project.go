@@ -128,7 +128,10 @@ func wrapperPath(workspace, dir, kind string) string {
 	}
 	return ""
 }
-func projectExecutable(workspace, dir, kind string) (string, error) {
+func projectExecutable(workspace, dir, kind string, configs ...launcherConfig) (string, error) {
+	return launcherOrDefault(configs).executable(workspace, dir, kind)
+}
+func defaultProjectExecutable(workspace, dir, kind string) (string, error) {
 	if kind == "maven-wrapper" || kind == "gradle-wrapper" {
 		p := wrapperPath(workspace, dir, kind)
 		if p == "" {
@@ -163,16 +166,16 @@ func projectExecutable(workspace, dir, kind string) (string, error) {
 	}
 	return "", fmt.Errorf("%s was not found on PATH. Install or add the tool to PATH, then restart Winc if required; Code Runner does not install tools automatically", tool)
 }
-func projectCandidates(workspace, path string) []projectCommand {
+func projectCandidates(workspace, path string, configs ...launcherConfig) []projectCommand {
 	roots := findProjectRoots(workspace, path)
 	out := []projectCommand{}
 	add := func(kind, dir, task, label string) {
 		rel, _ := filepath.Rel(workspace, dir)
 		detail := "cwd: " + rel
-		if p, e := projectExecutable(workspace, dir, kind); e == nil {
+		if p, e := projectExecutable(workspace, dir, kind, configs...); e == nil {
 			detail += " · " + p
 		} else {
-			detail += " · TOOL MISSING / 工具缺失"
+			detail += " · " + clipText(e.Error(), 140)
 		}
 		if strings.HasSuffix(kind, "-wrapper") {
 			detail += " · executes the project wrapper / 执行项目脚本"
@@ -244,7 +247,7 @@ func contains(items []string, key string) bool {
 func projectPlan(workspace, dir, kind, task string, extra []string) ([]string, error) {
 	return projectPlanWithFlags(workspace, dir, kind, task, nil, extra)
 }
-func projectPlanWithFlags(workspace, dir, kind, task string, flags, extra []string) ([]string, error) {
+func projectPlanWithFlags(workspace, dir, kind, task string, flags, extra []string, configs ...launcherConfig) ([]string, error) {
 	if kind == "go" && task == "build" {
 		flags = append(append([]string(nil), flags...), extra...)
 		extra = nil
@@ -264,7 +267,7 @@ func projectPlanWithFlags(workspace, dir, kind, task string, flags, extra []stri
 	} else if !markerExists(workspace, dir, markerKind) {
 		return nil, fmt.Errorf("%s build file is missing or outside the workspace", markerKind)
 	}
-	path, e := projectExecutable(workspace, dir, kind)
+	path, e := projectExecutable(workspace, dir, kind, configs...)
 	if e != nil {
 		return nil, e
 	}
@@ -335,7 +338,7 @@ func projectPlanWithFlags(workspace, dir, kind, task string, flags, extra []stri
 	}
 	return argv, nil
 }
-func runProject(workspace, dir, kind, task, rawFlags, raw string, utf8 bool) error {
+func runProject(workspace, dir, kind, task, rawFlags, raw string, utf8 bool, configs ...launcherConfig) error {
 	flags, e := parseGenericArgs(rawFlags)
 	if e != nil {
 		return e
@@ -345,19 +348,23 @@ func runProject(workspace, dir, kind, task, rawFlags, raw string, utf8 bool) err
 	if e != nil {
 		return e
 	}
-	argv, e := projectPlanWithFlags(workspace, dir, kind, task, flags, extra)
+	argv, e := projectPlanWithFlags(workspace, dir, kind, task, flags, extra, configs...)
 	if e != nil {
 		return e
 	}
 	fmt.Fprintln(os.Stdout, "[Code Runner/project]", kind, task)
 	if kind == "sbt" {
-		return executeSbt(dir, task, utf8)
+		home, e := launcherOrDefault(configs).javaHome()
+		if e != nil {
+			return e
+		}
+		return executeSbtPath(dir, argv[0], task, utf8, home)
 	}
 	return executeProjectCommand(argv, dir, os.Stdin, os.Stdout, os.Stderr, utf8)
 }
-func profileTool(id string) string {
+func profileTool(id string, configs ...launcherConfig) string {
 	if id == "scala-sbt" {
-		if p, e := projectExecutable("", "", "sbt"); e == nil {
+		if p, e := projectExecutable("", "", "sbt", configs...); e == nil {
 			return p
 		}
 		return ""

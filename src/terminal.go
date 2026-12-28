@@ -29,6 +29,25 @@ func (h *rpcHost) openRun(argv []string, cwd, title, save string) error {
 	if h.settings.ShowExecutionSummary && runFlag(argv, "summary") == "" {
 		argv = append(append([]string(nil), argv...), "--summary=true")
 	}
+	mode := runFlag(argv, "mode")
+	if contains([]string{"run", "discover", "project", "named-project"}, mode) {
+		cfg := h.settings.launchers()
+		for _, p := range []struct{ key, value string }{{"sbt-executable", cfg.SbtExecutable}, {"sbt-java-home", cfg.SbtJavaHome}, {"project-executables", cfg.ProjectExecutables}} {
+			if p.key == "project-executables" && mode != "project" && mode != "named-project" {
+				continue
+			}
+			if p.value != "" && runFlag(argv, p.key) == "" {
+				argv = append(append([]string(nil), argv...), "--"+p.key+"="+p.value)
+			}
+		}
+		size := 0
+		for _, a := range argv {
+			size += len(a) + 3
+		}
+		if size > 20000 {
+			return h.notice("Code Runner: launcher and task configuration exceed safe terminal argument size.")
+		}
+	}
 	h.runSequence++
 	r := terminalRun{Argv: append([]string(nil), argv...), Cwd: cwd, Title: title, Save: save, Workspace: h.root, Settings: h.settings, Sequence: h.runSequence, RequestedAt: time.Now()}
 	if h.settings.DiagnosticsEnabled {

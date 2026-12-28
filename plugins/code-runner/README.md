@@ -4,7 +4,7 @@
 
 ## 安装 / Installation
 
-从 Release 下载 `winc-code-runner-0.14.0.zip`，在 Winc 设置 → 插件 → 从 ZIP 安装。支持 Windows x64 与 Linux x64；外部编译器、解释器和 sbt 由用户自行安装并在 PATH 可见。插件不会下载工具，也不会随文件打开自动执行源代码。
+从 Release 下载 `winc-code-runner-0.15.0.zip`，在 Winc 设置 → 插件 → 从 ZIP 安装。支持 Windows x64 与 Linux x64；外部编译器、解释器和 sbt 由用户自行安装并在 PATH 可见。插件不会下载工具，也不会随文件打开自动执行源代码。
 
 原插件 `dot.sbt-file-run` 的内部 ID **刻意保留**，可原位更新 0.2.0，原有 sbt 子项目、参数、终端选择、UTF-8 设置保持原 key；显示名改为 Winc Code Runner，仓库名为 winc-code-runner。关闭旧的额外 Scala 运行插件可避免工具栏重复。安装时 Winc 会要求进程和文件权限，因为实际执行用户选择的语言工具并保存/读取源文件；权限不等于沙箱，**只运行你信任的代码与自定义命令**。
 
@@ -138,6 +138,23 @@ tool 是一个可执行文件名或路径，不是 shell 命令。0.9.0 的 tool
 
 停止及重运行使用 Winc 0.4.0 的 process-owned terminal handle，通过 `winc/killTerminal` 请求停止，不遍历或杀死其他应用进程。完成后释放句柄、保留 Winc 已完成输出；会话结束后不持久化命令历史。
 
+## 项目工具启动器与 sbt 专用 JDK（0.15.0）
+
+对于 Windows 手动安装 sbt 和 JDK 的用户，插件设置新增：
+
+- **sbt 启动程序路径 / sbt executable**：留空则自动查找 PATH；手动选择完整的 `sbt.exe` 或 `sbt.bat`（例如 `D:\tools\sbt\bin\sbt.bat`）。Linux 支持现有可执行脚本。绝对路径不需要外层引号，路径中的空格、Unicode 按原生路径处理。显式路径不存在或不可用会报错，不会偷偷切换到 PATH。
+- **sbt 专用 JDK / sbt JAVA_HOME**：留空保持原来继承环境的行为，或选择包含 `bin/java(.exe)` 和 `bin/javac(.exe)` 的完整 JDK 目录，例如 `D:\tools\jdk-21`。仅把 JAVA_HOME 传给该次 sbt 启动器的子进程，既不修改系统环境、全局 PATH，也不影响同一自定义多步骤任务内的其他工具。具体 JVM 选择遵循所用 sbt 启动器。
+- **项目构建工具路径 / Project executable paths JSON**：可为 `cargo`、`go`、`npm`、`maven`、`gradle`、`make` 单独指定绝对启动器路径。未配置项照旧自动探测 PATH，已有 Maven/Gradle 项目 wrapper 不受覆盖。
+
+```json
+{
+  "go": "D:\\tools\\go\\bin\\go.exe",
+  "npm": "D:\\tools\\nodejs\\npm.cmd"
+}
+```
+
+sbt 行级 Run、文件多入口、Discover、内置 sbt compile/test 及命名项目任务中的精确 `sbt` 别名都使用同一配置。命名项目任务中的精确 `go`、`cargo`、`make`、`npm`、`mvn`、`gradle` 同样复用对应的项目启动器覆盖；普通文件语言模板仍使用原有语言级 executable 设置。只读预览和工具检查显示实际选中的可执行路径及 JDK 情况（继承、可用或配置错误），不启动程序。Windows 仅受支持的项目工具允许显式安全 BAT/CMD 包装，仍拒绝危险批处理路径/参数元字符和不安全的 JDK 路径；不为任意脚本自动启用 shell。不需要也不会自动安装 JDK、sbt 或 Metals。
+
 ## 命名自定义项目任务（0.14.0）
 
 打开本地工作区即可使用 **Project ▾**、**Run Project + Args**、**Preview Project [+ Args]**，无需打开 Scala 或其他源文件。将下面内容填入插件设置 **命名自定义项目任务 / Named project tasks JSON** 后，菜单会出现 `Custom · Generate and check`，与既有 Cargo/npm/sbt 等项目工具并列。任务由用户设置提供，不自动从仓库文件导入或启动。
@@ -164,7 +181,7 @@ tool 是一个可执行文件名或路径，不是 shell 命令。0.9.0 的 tool
 - `directory` 默认为工作区根目录，指定时必须为工作区内已经存在的相对目录，禁止绝对路径、`..`、逃逸的符号链接；支持空格和 Unicode。
 - 项目任务只识别 `${workspace}`（工作区根目录）、`${cwd}`（任务目录）、独立 token `${args}`（参数列表），不依赖源文件或编译临时文件。默认 args 由该任务自己的配置提供，不继承文件参数或内置项目工具 flags。使用 + Args 可临时替换；非空参数没有 `${args}` 位置会报错，避免悄悄丢失。
 - 预览显示实际目录和每一步 argv，不执行、不创建文件；任意取消都不会启动任务。探测本机工具仅检查配置与工具路径，生成于先前步骤的可执行程序可能在检查时尚不存在。
-- 精确工具名 `sbt`、`npm`、`mvn`、`gradle` 使用已支持的项目工具启动器（包括 Windows 安全批处理包装）；sbt 必须是一个完整的输入任务字符串，Windows 批处理参数仍拒绝可能引起 shell 扩展的字符。任意其他 Windows BAT/CMD 不自动解释，选用原生工具或明确配置受信任的解释器。
+- 精确工具名 `sbt`、`npm`、`mvn`、`gradle`、`go`、`cargo`、`make` 使用已支持的项目工具启动器（包括 Windows 安全批处理包装）；sbt 必须是一个完整的输入任务字符串，Windows 批处理参数仍拒绝可能引起 shell 扩展的字符。任意其他 Windows BAT/CMD 不自动解释，选用原生工具或明确配置受信任的解释器。
 - 自定义任务是用户明确允许执行的本机程序，并非进程沙箱；仅配置自己信任的脚本及工具。多步骤可以读写其他位置或联网，由所调用程序决定。可选诊断不会猜测任意自定义任务的输出格式。
 
 ## 运行结果与耗时（0.13.0）

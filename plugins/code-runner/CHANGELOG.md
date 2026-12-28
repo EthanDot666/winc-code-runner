@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.15.0 — Explicit build-tool launchers and sbt-only JDK
+
+- Dedicated sbt executable/JDK path picker settings; blank preserves automatic PATH and inherited JAVA_HOME. All Scala line/file, discover, built-in sbt and named sbt tasks share selected launcher.
+- Independent absolute project executable paths for Cargo, Go, npm, Maven, Gradle and Make. Named exact tool aliases share those paths. Explicit bad settings fail rather than falling back; project wrappers remain independent.
+- Validate JDK bin/java and bin/javac without running tools in preview/checks. JAVA_HOME applied to the sbt child only; no global PATH/env changes. Preserve known batch launch safety.
+- Native Linux/Windows fixture runs actual configured executable, JDK java -version and environment isolation, Unicode/space paths, invalid-path checks, owned process-tree Stop and precise rerun. Actual Windows explicit sbt BAT tested in CI; no GUI/ConPTY or ARM64 execution claimed.
+
 ## v0.14.0 — User-defined multi-step project tasks
 
 - Named project tasks come exclusively from user plugin settings; no current source file or repository task config required. The existing native Project and Preview/+Args pickers expose them.

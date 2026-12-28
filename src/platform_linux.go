@@ -10,10 +10,13 @@ import (
 func nativeChoose(entries []Entry) (int, bool, bool) { return 0, false, false }
 func configureConsoleUTF8(enabled bool) func()       { return func() {} }
 func executeSbt(root, task string, utf8Output bool) error {
-	return executeSbtPath(root, "sbt", task, utf8Output)
+	return executeSbtPath(root, "sbt", task, utf8Output, "")
 }
-func executeSbtPath(root, path, task string, utf8Output bool) error {
+func executeSbtPath(root, path, task string, utf8Output bool, javaHome string) error {
 	cmd := exec.Command(path, task)
+	if javaHome != "" {
+		cmd.Env = sbtChildEnvironment(os.Environ(), javaHome, utf8Output)
+	}
 	cmd.Dir = root
 	cmd.Stdin = os.Stdin
 	cmd.Stdout = os.Stdout

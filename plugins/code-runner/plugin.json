@@ -5,7 +5,7 @@
   "id": "dot.sbt-file-run",
   "name": "%plugin.name%",
   "description": "%plugin.description%",
-  "version": "0.14.0",
+  "version": "0.15.0",
   "winc": ">=0.4.0",
   "license": "LicenseRef-MITNC-1.0",
   "platforms": [
@@ -87,6 +87,28 @@
           "Scala CLI"
         ],
         "description": "Auto 在工作区内检测 build.sbt；选 sbt 保留逐入口 Run 行按钮，Scala CLI 则关闭 sbt 行按钮。"
+      },
+      {
+        "key": "sbtExecutable",
+        "title": "sbt 启动程序路径 / sbt executable",
+        "type": "file",
+        "default": "",
+        "description": "留空自动查找 PATH；指定绝对路径可使用 Windows sbt.exe 或 sbt.bat。适用于行 Run、Discover、项目和命名项目任务。"
+      },
+      {
+        "key": "sbtJavaHome",
+        "title": "sbt 专用 JDK / sbt JAVA_HOME",
+        "type": "folder",
+        "default": "",
+        "description": "留空继承环境。选择包含 bin/java 和 bin/javac 的 JDK 目录，只为本次 sbt 子进程设置 JAVA_HOME；不修改全局 PATH。"
+      },
+      {
+        "key": "projectExecutables",
+        "title": "项目构建工具路径 / Project executable paths JSON",
+        "type": "string",
+        "default": "{}",
+        "multiline": true,
+        "description": "cargo、go、npm、maven、gradle、make -> 绝对启动器路径。未设置时自动查找 PATH，显式 Maven/Gradle wrapper 不受影响。"
       },
       {
         "key": "workingDirectory",
@@ -569,24 +591,24 @@
     ],
     "binaries": {
       "linux-x64": {
-        "url": "https://github.com/EthanDot666/winc-code-runner/releases/download/v0.14.0/winc-code-runner-0.14.0-linux-x64.zip",
-        "size": 1629057,
-        "sha256": "b19c299a75f335363365252898f13b7278762830c06868af881625f1f409aec5"
+        "url": "https://github.com/EthanDot666/winc-code-runner/releases/download/v0.15.0/winc-code-runner-0.15.0-linux-x64.zip",
+        "size": 1637978,
+        "sha256": "f7188f8afc12ed03dd01e998761cdf77fb8d7b88b0eb6781ec59271f2f2f2bf9"
       },
       "windows-x64": {
-        "url": "https://github.com/EthanDot666/winc-code-runner/releases/download/v0.14.0/winc-code-runner-0.14.0-windows-x64.zip",
-        "size": 1696367,
-        "sha256": "a9af9d4fac45c8dd48556e565c6c762598a727f7794c7af9018d3c67df7360d3"
+        "url": "https://github.com/EthanDot666/winc-code-runner/releases/download/v0.15.0/winc-code-runner-0.15.0-windows-x64.zip",
+        "size": 1705645,
+        "sha256": "44305c64a1f605860c78e6c0af6cd1dd2bab12c24b877e28264fba5907d953de"
       },
       "linux-arm64": {
-        "url": "https://github.com/EthanDot666/winc-code-runner/releases/download/v0.14.0/winc-code-runner-0.14.0-linux-arm64.zip",
-        "size": 1467214,
-        "sha256": "150239b8ee22f9c21a087d794f200a035d62c991b40fc2e9a21b8b733f4441c0"
+        "url": "https://github.com/EthanDot666/winc-code-runner/releases/download/v0.15.0/winc-code-runner-0.15.0-linux-arm64.zip",
+        "size": 1477093,
+        "sha256": "063ad5f3643eeb244f56fe88407cc61aba94b3720ca52b2c151a10d206205b33"
       },
       "windows-arm64": {
-        "url": "https://github.com/EthanDot666/winc-code-runner/releases/download/v0.14.0/winc-code-runner-0.14.0-windows-arm64.zip",
-        "size": 1513610,
-        "sha256": "aed9be53bed0ce0ce3e4001af00e759f9a0b09205addcbc7696284a1f716013f"
+        "url": "https://github.com/EthanDot666/winc-code-runner/releases/download/v0.15.0/winc-code-runner-0.15.0-windows-arm64.zip",
+        "size": 1521584,
+        "sha256": "1d21a4cfc32ca17021e11015292cbaaadaaa8892421f3c98f88fb74b807cef2e"
       }
     }
   }

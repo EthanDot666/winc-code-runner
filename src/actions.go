@@ -87,7 +87,7 @@ func (h *rpcHost) onAction(p actionParams) error {
 		return h.runFile(a, "")
 	case "run-project", "run-project-args", "preview-project", "preview-project-args":
 		a.ProjectMode = p.Action
-		a.Candidates = projectCandidates(root, file)
+		a.Candidates = projectCandidates(root, file, a.Settings.launchers())
 		if h.root != "" {
 			a.Candidates = append(a.Candidates, a.Settings.namedProjectCandidates(h.root)...)
 		}
@@ -450,7 +450,7 @@ func (h *rpcHost) runPreparedProject(a fileAction) error {
 	if e != nil {
 		return h.notice("Code Runner: " + e.Error())
 	}
-	plan, e := projectPlanWithFlags(a.Root, c.Dir, c.Tool, c.Task, flags, extra)
+	plan, e := projectPlanWithFlags(a.Root, c.Dir, c.Tool, c.Task, flags, extra, a.Settings.launchers())
 	if e != nil {
 		return h.notice("Code Runner: " + e.Error())
 	}
@@ -459,6 +459,9 @@ func (h *rpcHost) runPreparedProject(a fileAction) error {
 		rows = append(rows, previewRows("Task", c.Label)...)
 		rows = append(rows, previewRows("Working directory", c.Dir)...)
 		rows = append(rows, previewRows("Project argv", jsonArgv(plan))...)
+		if c.Tool == "sbt" {
+			rows = append(rows, a.Settings.launchers().sbtRows()...)
+		}
 		if len(rows) > 150 {
 			return h.notice("Code Runner: project preview too long.")
 		}

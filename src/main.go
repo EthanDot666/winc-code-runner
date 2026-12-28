@@ -157,11 +157,15 @@ func run() error {
 	selection := flag.String("selection-base64", "", "explicit selected script snapshot")
 	programArgs := flag.String("args", "", "arguments for Scala main (not sbt options)")
 	utf8Output := flag.Bool("utf8", true, "temporarily use UTF-8 on Windows")
+	sbtExecutable := flag.String("sbt-executable", "", "explicit sbt executable")
+	sbtJavaHome := flag.String("sbt-java-home", "", "sbt-only JAVA_HOME")
+	projectExecutables := flag.String("project-executables", "", "project executable overrides")
 	summary := flag.Bool("summary", false, "show command completion status and elapsed time")
 	flag.Parse()
+	launchers := launcherConfig{*sbtExecutable, *sbtJavaHome, *projectExecutables}
 	execution.summary = *summary && (*mode == "run" || *mode == "generic" || *mode == "project" || *mode == "discover" || *mode == "named-project")
 	if *version {
-		fmt.Println("Winc Code Runner 0.14.0")
+		fmt.Println("Winc Code Runner 0.15.0")
 		return nil
 	}
 	if *mode == "rpc" {
@@ -170,12 +174,12 @@ func run() error {
 	if *mode == "named-project" {
 		restore := configureConsoleUTF8(*utf8Output)
 		defer restore()
-		return runNamedProject(*root, *projectTask, *executors, *programArgs, *utf8Output)
+		return runNamedProject(*root, *projectTask, *executors, *programArgs, *utf8Output, launchers)
 	}
 	if *mode == "project" {
 		restore := configureConsoleUTF8(*utf8Output)
 		defer restore()
-		return runProject(*root, *cwd, *profileID, *projectTask, *projectFlags, *programArgs, *utf8Output)
+		return runProject(*root, *cwd, *profileID, *projectTask, *projectFlags, *programArgs, *utf8Output, launchers)
 	}
 	if *mode == "discover" {
 		if !filepath.IsAbs(*root) {
@@ -183,7 +187,7 @@ func run() error {
 		}
 		restore := configureConsoleUTF8(*utf8Output)
 		defer restore()
-		return executeSbt(*root, "show Compile / discoveredMainClasses", *utf8Output)
+		return configuredSbt(*root, "show Compile / discoveredMainClasses", *utf8Output, launchers)
 	}
 	if *mode == "generic" {
 		restore := configureConsoleUTF8(*utf8Output)
@@ -224,7 +228,7 @@ func run() error {
 		}
 		command := composeRunMain(task, entry.Class, args)
 		fmt.Printf("[Code Runner/sbt] %s\n", command)
-		return executeSbt(*root, command, *utf8Output)
+		return configuredSbt(*root, command, *utf8Output, launchers)
 	}
 	if len(entries) == 0 {
 		return errors.New("No supported main entry found in this file. Expected top-level object extends App or object with def main(args: Array[String]).")
@@ -245,7 +249,7 @@ func run() error {
 	}
 	command := composeRunMain(task, entry.Class, args)
 	fmt.Printf("[Code Runner/sbt] %s\n", command)
-	return executeSbt(*root, command, *utf8Output)
+	return configuredSbt(*root, command, *utf8Output, launchers)
 }
 func main() {
 	start := time.Now()
