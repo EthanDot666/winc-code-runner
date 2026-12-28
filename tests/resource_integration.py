@@ -176,7 +176,8 @@ def scala(binary,root,candidate):
 def budget_guard(binary,root):
     # Same scanner used by terminal list/run: no partial result before a
     # resource limit, even when the first object was otherwise runnable.
-    p=root/"Dense.scala";p.write_text(scala_dense(4*MIB),encoding="utf-8")
+    p=root/"Dense.scala";p.write_bytes(scala_dense(4*MIB).encode("utf-8"))
+    assert p.stat().st_size==4*MIB
     r=subprocess.run([str(binary),"--mode=list","--root",str(root),"--file",str(p)],capture_output=True,text=True,encoding="utf-8",timeout=20)
     assert r.returncode!=0 and not r.stdout and "scan budget" in r.stderr,(r.stdout,r.stderr)
     p.write_text("object Early extends App {}\n"+"{"*129+"}"*129,encoding="utf-8")
