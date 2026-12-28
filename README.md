@@ -4,7 +4,7 @@
 
 ## 安装 / Installation
 
-从 Release 下载 `winc-code-runner-0.4.0.zip`，在 Winc 设置 → 插件 → 从 ZIP 安装。支持 Windows x64 与 Linux x64；外部编译器、解释器和 sbt 由用户自行安装并在 PATH 可见。插件不会下载工具，也不会随文件打开自动执行源代码。
+从 Release 下载 `winc-code-runner-0.5.0.zip`，在 Winc 设置 → 插件 → 从 ZIP 安装。支持 Windows x64 与 Linux x64；外部编译器、解释器和 sbt 由用户自行安装并在 PATH 可见。插件不会下载工具，也不会随文件打开自动执行源代码。
 
 原插件 `dot.sbt-file-run` 的内部 ID **刻意保留**，可原位更新 0.2.0，原有 sbt 子项目、参数、终端选择、UTF-8 设置保持原 key；显示名改为 Winc Code Runner，仓库名为 winc-code-runner。关闭旧的额外 Scala 运行插件可避免工具栏重复。安装时 Winc 会要求进程和文件权限，因为实际执行用户选择的语言工具并保存/读取源文件；权限不等于沙箱，**只运行你信任的代码与自定义命令**。
 
@@ -17,6 +17,8 @@
 - **项目 ▾ / Run Project**：从当前源文件/目录向工作区根目录查找构建文件，弹出项目任务选择器。
 - **停止 / Stop**：只停止本插件当前拥有的 Winc 原生终端。有多个活动运行时选择要停止的那一个。
 - **再运行 / Rerun**：重复本次插件会话最后一次成功启动的模板及参数；普通文件使用最新保存内容，Scala 行级入口仍做摘要校验，选中脚本则是之前选区快照。上一次尚在运行时不会重复启动；切换工作区或改设置后清除历史。
+- **历史 ▾ / History**：会话内最多 20 条、总预算 256 KiB 的最近成功启动记录（含运行结果，**不保存到磁盘**）；选择任意旧记录重跑原模板及参数。切换工作区、修改插件设置或显式「清空运行历史」会清除记录；正在运行的终端仍由插件安全管理。
+- **错误定位**（右键菜单）：启用可选「捕获失败运行的文件诊断」后，读取最新失败的受支持运行末尾最多 128 KiB 终端输出，提取文件/行/列与错误摘要。自动写入 Winc 原生 Problems，同时右键可用原生列表明确选择跳转，不会在失败时自动打开文件。
 - **探测本机工具**（右键菜单）：检查 PATH 是否能找到解释器、编译器及项目工具，可查看实际路径；不运行版本检测命令或安装工具，发现工具不等于其运行环境完整。
 - **Show sbt Main Classes**：Scala 文件的右键菜单，与 `show Compile / discoveredMainClasses` 一样。
 - 通过 Winc 的「主进程 action」原生启动程序，支持自行绑定快捷键；默认不占用 Vim 或编辑器快捷键。
@@ -62,6 +64,14 @@ C/C++/Rust 默认只处理单源文件，复杂项目仍使用对应构建系统
 
 停止及重运行使用 Winc 0.4.0 的 process-owned terminal handle，通过 `winc/killTerminal` 请求停止，不遍历或杀死其他应用进程。完成后释放句柄、保留 Winc 已完成输出；会话结束后不持久化命令历史。
 
+## 运行历史与错误定位（0.5.0）
+
+历史只保存当前 Winc 插件会话的命令及状态（最多 20 条/256 KiB），不记录完整终端输出、不在磁盘存历史。普通文件重跑用新保存内容；纯 sbt 行入口仍执行保存后摘要校验；选区重跑沿用明确选择的原始片段快照。记录不会展示原始参数或选区正文；活动重复运行保护依然生效。
+
+诊断是**默认关闭**的可选配置，可在插件设置中打开「捕获失败运行的文件诊断」。仅对最近一次失败的 C/C++、Python、Go、Rust（Cargo）及 Make 中常见 C 编译格式读取原生终端输出（上限固定 128 KiB）；成功/停止的运行和不支持的模板不读取输出，也不尝试解析临时选区。仅保留最多 100 条结构化诊断、24 个文件、300 字符的单项摘要；不保留完整日志，并限制真实路径必须是工作区内的普通源文件（拒绝跨目录符号链接）。Rust 目前只验证解析样例，Rust 工具不在本环境。其他语言未承诺诊断解析。
+
+诊断位置由保存后的源文件校验；运行后修改过的磁盘文件会被跳过，含多字节字符或制表符的行保守跳到行首。运行期间的未保存编辑可能使位置偏移，请保存并重新运行。新运行覆盖插件旧诊断，晚到的旧运行输出不会覆盖新记录；可手动清除。底层使用 Winc 0.4.0 稳定版 `terminalOutput`、`setDiagnostics` 与用户选择后 `openFile`。实际 GCC/G++、Python、Go 的故意失败程序及原生协议消息测试通过，真实 Windows Winc GUI 中的 Problems 点击效果仍待验证。
+
 ## Scala：纯 sbt 特殊模板
 
 在「Scala 执行策略」中选 Auto、Pure sbt runMain 或 Scala CLI。Auto 在当前工作区中寻找文件所属的最近 build.sbt；原有 Scala/sbt 项目继续自动获得行级 **Run** 与 **Run + Args** 标记。点击某个入口运行该入口；当前文件只有一个入口时顶部 Run 直接运行，有多个入口时出现原生 Windows 选择菜单（或可配置终端编号）。支持 Scala 顶层 object extends App、object 中标准 main(args: Array[String])；不是完整 Scala 编译器，不承诺所有宏/复杂语法、Scala 3 @main；实际编译仍由 sbt 完成。切换为 Scala CLI 或其他模板会关闭 sbt 标记。可用配置包括 sbt 子工程 ID、默认主程序参数、临时 Windows UTF-8、终端选择。测试源目录自动切换 Test / runMain。行级标记带源版本摘要，实际保存后若内容已改变，明确拒绝旧入口。
@@ -86,10 +96,12 @@ C/C++/Rust 默认只处理单源文件，复杂项目仍使用对应构建系统
 ## 实现与测试
 
 - Winc 0.4.0 官方稳定版 schema / JSON-RPC；`winc/action`、`winc/showPick`、`winc/showInput`、`winc/getEditor`、`winc/openTerminal`；Scala 继续用 documentSnapshots、setDecorations 和 decorationClicked。
-- Go 标准库原生 helper；仅订阅 *.scala 文档，其他语言通过按需触发的原生 action；无 WebView，没有后台语言服务器。代表性 Linux 原生 helper 实测 RSS 约 4.3 MiB（一个 Scala 文件），不含 Winc 或子进程/JVM。正常退出会释放原生终端资源。
-- Go 单元测试、旧版 sbt 行标记协议回归（模拟 sbt）和实跑 Python、Node、GCC/G++、Go、Java、自定义 argv、选区、编译失败停止已通过 Linux 测试；Windows x64 交叉编译与 Winc 0.4.0 CLI 检查/打包通过。当前云端不能验证真实 Windows Winc GUI、Windows 弹出多选菜单及子进程实际运行。第二轮另外实跑 Go 包/模块、npm scripts、Make 默认和指定目标；Cargo、Maven、Gradle、sbt 项目任务及 wrapper 使用受控假工具核对命令参数，不代表真实构建验证；停止/重运行以真实 helper + Winc 协议模拟宿主核验，不能代替 Windows Winc GUI。19 项 Go 单元测试通过。
+- Go 标准库原生 helper；仅订阅 *.scala 文档，其他语言通过按需触发的原生 action；无 WebView，没有后台语言服务器。代表性 Linux 原生 helper v0.5.0 实测 RSS：一个 Scala marker 文件 4,920 kB；真实失败 C 编译诊断后 5,028 kB，不含 Winc 或子进程/JVM。正常退出会释放原生终端资源。
+- Go 单元测试、旧版 sbt 行标记协议回归（模拟 sbt）和实跑 Python、Node、GCC/G++、Go、Java、自定义 argv、选区、编译失败停止已通过 Linux 测试；Windows x64 交叉编译与 Winc 0.4.0 CLI 检查/打包通过。当前云端不能验证真实 Windows Winc GUI、Windows 弹出多选菜单及子进程实际运行。第二轮另外实跑 Go 包/模块、npm scripts、Make 默认和指定目标；Cargo、Maven、Gradle、sbt 项目任务及 wrapper 使用受控假工具核对命令参数，不代表真实构建验证；停止/重运行以真实 helper + Winc 协议模拟宿主核验，不能代替 Windows Winc GUI。24 项 Go 单元测试通过；第三轮新增 Go 单元覆盖错误位置解析、越界路径、过期输出、历史上限/重跑及早退出；实跑 GCC/G++/Python/Go 失败代码后真实 helper 发送 Winc 诊断和原生跳转消息。Rust 样例仅验证解析。
 - 之前 0.2.0 已真正运行公开 SpinalTemplateSbt 的 Verilog/VHDL 入口，当前复用原 sbt 扫描与执行代码并重新跑协议回归；本轮没重新运行真正的 sbt（当前测试环境没有 sbt）。
 
 参考： [Winc v0.4.0](https://github.com/DEEIX-AI/Winc/tree/v0.4.0) · [Code Runner](https://github.com/formulahendry/vscode-code-runner)（仅参考使用方式和配置概念，独立实现，非原扩展移植）。
+
+**第三方 notices**：本插件没有外部 Go modules；Go 标准库和运行时保留其 BSD 风格 [LICENSE](licenses/go-LICENSE.txt) 与 [PATENTS](licenses/go-PATENTS.txt)，自 0.5.0 安装包同时附带。[第三方声明](licenses/GO-THIRD-PARTY-NOTICE.txt) 另外作为 v0.3.0/v0.4.0 的补充 Release 资产，历史 ZIP 不变。这些第三方授权也适用于此前编译版本，不被项目许可替代。
 
 **许可证**：本项目新版本使用 MITNC-1.0（MIT + NO CLAUDE，`LicenseRef-MITNC-1.0`），详细条款见 [LICENSE](LICENSE)。这是源码可用许可证，不是 OSI 认可的开源许可证；v0.2.0 历史 MIT 许可及此前获得的权利保持不变。Author: Ethan Dot。

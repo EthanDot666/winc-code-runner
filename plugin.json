@@ -5,7 +5,7 @@
   "id": "dot.sbt-file-run",
   "name": "%plugin.name%",
   "description": "%plugin.description%",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "winc": ">=0.4.0",
   "license": "LicenseRef-MITNC-1.0",
   "platforms": [
@@ -157,6 +157,13 @@
         "offFlag": [
           "--utf8=false"
         ]
+      },
+      {
+        "key": "diagnosticsEnabled",
+        "title": "捕获失败运行的文件诊断 / Capture failed-run diagnostics",
+        "type": "boolean",
+        "default": false,
+        "description": "可选：只在支持的 C/C++、Python、Go、Rust、Make/Cargo 失败运行结束时读取最多 128 KiB 原生终端输出，提取工作区文件位置，不保存完整输出到磁盘。最新运行覆盖旧诊断。"
       }
     ],
     "buttons": [
@@ -205,6 +212,14 @@
         "command": "main:dot.sbt-file-run.rerun",
         "where": "toolbar",
         "title": "%button.rerun%",
+        "when": {
+          "remote": false
+        }
+      },
+      {
+        "command": "main:dot.sbt-file-run.history",
+        "where": "toolbar",
+        "title": "%button.history%",
         "when": {
           "remote": false
         }
@@ -322,6 +337,54 @@
         "when": {
           "remote": false
         }
+      },
+      {
+        "command": "main:dot.sbt-file-run.history",
+        "where": [
+          "editor",
+          "tab",
+          "project"
+        ],
+        "title": "%command.history%",
+        "when": {
+          "remote": false
+        }
+      },
+      {
+        "command": "main:dot.sbt-file-run.clear-history",
+        "where": [
+          "editor",
+          "tab",
+          "project"
+        ],
+        "title": "%command.clearHistory%",
+        "when": {
+          "remote": false
+        }
+      },
+      {
+        "command": "main:dot.sbt-file-run.errors",
+        "where": [
+          "editor",
+          "tab",
+          "project"
+        ],
+        "title": "%command.errors%",
+        "when": {
+          "remote": false
+        }
+      },
+      {
+        "command": "main:dot.sbt-file-run.clear-errors",
+        "where": [
+          "editor",
+          "tab",
+          "project"
+        ],
+        "title": "%command.clearErrors%",
+        "when": {
+          "remote": false
+        }
       }
     ]
   },
@@ -335,7 +398,10 @@
     ],
     "files": [
       "LICENSE",
-      "README.md"
+      "README.md",
+      "licenses/go-LICENSE.txt",
+      "licenses/go-PATENTS.txt",
+      "licenses/GO-THIRD-PARTY-NOTICE.txt"
     ]
   }
 }

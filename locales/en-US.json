@@ -12,5 +12,10 @@
   "command.project": "Code Runner: Run Project",
   "command.stop": "Code Runner: Stop Own Run",
   "command.rerun": "Code Runner: Rerun Last",
-  "command.tools": "Code Runner: Check Local Tools"
+  "command.tools": "Code Runner: Check Local Tools",
+  "button.history": "History ▾",
+  "command.history": "Code Runner: Recent Runs (Rerun)",
+  "command.clearHistory": "Code Runner: Clear Run History",
+  "command.errors": "Code Runner: Jump to Compiler Error",
+  "command.clearErrors": "Code Runner: Clear Run Diagnostics"
 }

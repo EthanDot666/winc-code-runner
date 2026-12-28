@@ -12,5 +12,10 @@
   "command.project": "Code Runner：运行项目任务",
   "command.stop": "Code Runner：停止本插件运行",
   "command.rerun": "Code Runner：再次运行",
-  "command.tools": "Code Runner：探测本机工具"
+  "command.tools": "Code Runner：探测本机工具",
+  "button.history": "历史 ▾",
+  "command.history": "Code Runner：运行历史（重跑）",
+  "command.clearHistory": "Code Runner：清空运行历史",
+  "command.errors": "Code Runner：跳转运行错误",
+  "command.clearErrors": "Code Runner：清除运行诊断"
 }

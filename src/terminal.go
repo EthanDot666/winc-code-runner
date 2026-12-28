@@ -2,9 +2,8 @@ package main
 
 import (
 	"encoding/json"
-	"path/filepath"
 	"sort"
-	"strings"
+	"time"
 )
 
 type terminalRun struct {
@@ -12,6 +11,7 @@ type terminalRun struct {
 	Cwd, Title, Save, Workspace string
 	Settings                    runSettings
 	Sequence                    uint64
+	ReadyAt                     time.Time
 }
 type activeTerminal struct {
 	Run      terminalRun
@@ -22,11 +22,17 @@ func (h *rpcHost) info(message string) error {
 	return h.note("winc/notify", map[string]any{"level": "info", "message": message})
 }
 func (h *rpcHost) openRun(argv []string, cwd, title, save string) error {
-	if len(h.opening)+len(h.active) >= 32 {
+	if len(h.opening)+len(h.active)+len(h.captures) >= 32 {
 		return h.notice("Code Runner: at most 32 owned terminals can run; stop or finish a run first.")
 	}
 	h.runSequence++
-	r := terminalRun{append([]string(nil), argv...), cwd, title, save, h.root, h.settings, h.runSequence}
+	r := terminalRun{Argv: append([]string(nil), argv...), Cwd: cwd, Title: title, Save: save, Workspace: h.root, Settings: h.settings, Sequence: h.runSequence}
+	if h.settings.DiagnosticsEnabled {
+		h.diagnosticSequence = r.Sequence
+		if e := h.clearProblems(true); e != nil {
+			return e
+		}
+	}
 	id, e := h.request("winc/openTerminal", map[string]any{"argv": r.Argv, "cwd": map[string]string{"path": r.Cwd}, "title": r.Title, "show": true, "save": r.Save})
 	if e == nil {
 		h.opening[id] = r
@@ -50,30 +56,50 @@ func (h *rpcHost) handleOpenResponse(r terminalRun, e rpcEnvelope) error {
 	if json.Unmarshal(e.Result, &result) != nil || result.ID == 0 {
 		return h.notice("Code Runner: invalid terminal handle returned by Winc.")
 	}
-	// A fast process can exit before openTerminal response is handled.
-	if !h.earlyExit[result.ID] {
-		h.active[result.ID] = activeTerminal{Run: r}
-	} else {
+	r.ReadyAt = nowReady()
+	if early, ok := h.earlyExit[result.ID]; ok {
 		delete(h.earlyExit, result.ID)
-	}
-	if r.Workspace == h.root && r.Settings == h.settings && (h.lastRun == nil || r.Sequence > h.lastRun.Sequence) {
-		h.lastRun = &r
+		h.rememberRun(r, exitState(early.Exit, false), early.Exit.Code)
+		if !early.Released {
+			return h.maybeCapture(result.ID, r, early.Exit, false)
+		}
+	} else {
+		h.active[result.ID] = activeTerminal{Run: r}
+		h.rememberRun(r, "running", nil)
 	}
 	return nil
 }
-func (h *rpcHost) exitRun(id uint64) error {
-	if _, ok := h.active[id]; ok {
-		delete(h.active, id)
-	} else {
-		if len(h.earlyExit) >= 64 {
-			h.earlyExit = map[uint64]bool{}
-		}
-		h.earlyExit[id] = true
-	}
-	// Only a notification from Winc's process-owned terminal channel reaches
-	// this method. Retain the completed user's output tab, release its handle.
+func (h *rpcHost) releaseRun(id uint64) error {
 	_, e := h.request("winc/releaseTerminal", map[string]uint64{"id": id})
 	return e
+}
+func (h *rpcHost) exitRun(exit terminalExit) error {
+	id := exit.ID
+	if v, ok := h.active[id]; ok {
+		delete(h.active, id)
+		h.recordExit(v.Run, exit, v.Stopping)
+		return h.maybeCapture(id, v.Run, exit, v.Stopping)
+	}
+	// The host sends only process-owned terminal notifications. If exit
+	// precedes openTerminal response, retain a small metadata-only record.
+	// Hold the handle solely for opt-in failed-run output, until its reply.
+	if len(h.earlyExit) >= 64 {
+		for tid, old := range h.earlyExit {
+			if !old.Released {
+				if e := h.releaseRun(tid); e != nil {
+					return e
+				}
+			}
+			delete(h.earlyExit, tid)
+			break
+		}
+	}
+	hold := len(h.opening) > 0 && h.settings.DiagnosticsEnabled && exit.Code != nil && *exit.Code != 0
+	h.earlyExit[id] = earlyTerminalExit{exit, !hold}
+	if hold {
+		return nil
+	}
+	return h.releaseRun(id)
 }
 func (h *rpcHost) stopRun(id uint64) error {
 	v, ok := h.active[id]
@@ -123,27 +149,8 @@ func (h *rpcHost) stopPicker() error {
 	return e
 }
 func (h *rpcHost) rerun() error {
-	if len(h.opening) > 0 {
-		return h.info("Code Runner: a run is still opening; wait for the terminal before rerunning.")
-	}
 	if h.lastRun == nil {
 		return h.info("Code Runner: no successful previous launch in this session (or settings/workspace changed).")
 	}
-	last := h.lastRun
-	if last.Workspace != h.root || last.Settings != h.settings {
-		return h.notice("Code Runner: workspace/settings changed; run again with the current configuration.")
-	}
-	// Reject duplicate rerun while the previous run is still executing.
-	for _, v := range h.active {
-		if v.Run.Sequence == last.Sequence {
-			return h.info("Code Runner: the last run is still active. Stop it or wait before rerunning.")
-		}
-	}
-	// Selection snapshots are intentional repeats; exact sbt marker launches
-	// preserve their source digest so changed declarations fail closed.
-	if last.Save == "none" && strings.HasPrefix(last.Title, "Selection: ") {
-		lastTitle := "Selection: " + filepath.Base(strings.TrimPrefix(last.Title, "Selection: "))
-		return h.openRun(last.Argv, last.Cwd, lastTitle, last.Save)
-	}
-	return h.openRun(last.Argv, last.Cwd, last.Title, last.Save)
+	return h.rerunRecord(*h.lastRun)
 }

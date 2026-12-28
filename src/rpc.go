@@ -33,16 +33,17 @@ type place struct {
 	Remote json.RawMessage `json:"remote"`
 }
 type runSettings struct {
-	ProjectID        string `json:"projectId"`
-	ProgramArgs      string `json:"programArgs"`
-	ForceUTF8        bool   `json:"forceUTF8"`
-	TerminalChoice   bool   `json:"terminalChoice"`
-	DefaultProfile   string `json:"defaultProfile"`
-	ScalaProfile     string `json:"scalaProfile"`
-	WorkingDirectory string `json:"workingDirectory"`
-	CustomDirectory  string `json:"customDirectory"`
-	CustomExecutors  string `json:"customExecutors"`
-	ProjectArgs      string `json:"projectArgs"`
+	ProjectID          string `json:"projectId"`
+	ProgramArgs        string `json:"programArgs"`
+	ForceUTF8          bool   `json:"forceUTF8"`
+	TerminalChoice     bool   `json:"terminalChoice"`
+	DefaultProfile     string `json:"defaultProfile"`
+	ScalaProfile       string `json:"scalaProfile"`
+	WorkingDirectory   string `json:"workingDirectory"`
+	CustomDirectory    string `json:"customDirectory"`
+	CustomExecutors    string `json:"customExecutors"`
+	ProjectArgs        string `json:"projectArgs"`
+	DiagnosticsEnabled bool   `json:"diagnosticsEnabled"`
 }
 
 func decodeSettings(raw json.RawMessage) runSettings {
@@ -113,26 +114,32 @@ type pendingInput struct {
 	settings runSettings
 }
 type rpcHost struct {
-	out         io.Writer
-	root        string
-	executable  string
-	locale      string
-	settings    runSettings
-	docs        map[uint64]*docState
-	pending     map[uint64]pendingInput
-	filePending map[uint64]fileAction
-	opening     map[uint64]terminalRun
-	active      map[uint64]activeTerminal
-	stopping    map[uint64]uint64
-	earlyExit   map[uint64]bool
-	lastRun     *terminalRun
-	runSequence uint64
+	out                io.Writer
+	root               string
+	executable         string
+	locale             string
+	settings           runSettings
+	docs               map[uint64]*docState
+	pending            map[uint64]pendingInput
+	filePending        map[uint64]fileAction
+	opening            map[uint64]terminalRun
+	active             map[uint64]activeTerminal
+	stopping           map[uint64]uint64
+	earlyExit          map[uint64]earlyTerminalExit
+	history            []historyRecord
+	historyFloor       uint64
+	captures           map[uint64]diagnosticCapture
+	diagnosticSequence uint64
+	errors             []runDiagnostic
+	errorRoot          string
+	lastRun            *terminalRun
+	runSequence        uint64
 
 	next uint64
 }
 
 func newHost(out io.Writer, exe string) *rpcHost {
-	return &rpcHost{out: out, executable: exe, settings: runSettings{ForceUTF8: true}, docs: map[uint64]*docState{}, pending: map[uint64]pendingInput{}, filePending: map[uint64]fileAction{}, opening: map[uint64]terminalRun{}, active: map[uint64]activeTerminal{}, stopping: map[uint64]uint64{}, earlyExit: map[uint64]bool{}}
+	return &rpcHost{out: out, executable: exe, settings: runSettings{ForceUTF8: true}, docs: map[uint64]*docState{}, pending: map[uint64]pendingInput{}, filePending: map[uint64]fileAction{}, opening: map[uint64]terminalRun{}, active: map[uint64]activeTerminal{}, stopping: map[uint64]uint64{}, earlyExit: map[uint64]earlyTerminalExit{}, captures: map[uint64]diagnosticCapture{}}
 }
 func isLocal(p string, remote json.RawMessage) bool {
 	return filepath.IsAbs(p) && (len(remote) == 0 || string(remote) == "null")
@@ -216,7 +223,10 @@ func (h *rpcHost) setWorkspace(p place) error {
 	// Pending dialog answers are no longer valid in another project.
 	h.pending = map[uint64]pendingInput{}
 	h.filePending = map[uint64]fileAction{}
-	h.lastRun = nil
+	h.clearHistory()
+	h.errors = nil
+	h.errorRoot = ""
+	h.diagnosticSequence = 0
 	h.root = root
 	for id, d := range h.docs {
 		if e := h.decorations(id, d); e != nil {
@@ -356,6 +366,10 @@ func (h *rpcHost) onResponse(e rpcEnvelope) error {
 	if json.Unmarshal(e.ID, &id) != nil {
 		return nil
 	}
+	if capture, ok := h.captures[id]; ok {
+		delete(h.captures, id)
+		return h.captureResponse(capture, e)
+	}
 	if run, ok := h.opening[id]; ok {
 		delete(h.opening, id)
 		return h.handleOpenResponse(run, e)
@@ -430,7 +444,13 @@ func (h *rpcHost) handle(e rpcEnvelope) error {
 		}
 		newSettings := decodeSettings(p.Settings)
 		if newSettings != h.settings {
-			h.lastRun = nil
+			h.clearHistory()
+			h.diagnosticSequence = 0
+			if len(h.errors) > 0 {
+				if e := h.clearProblems(false); e != nil {
+					return e
+				}
+			}
 		}
 		h.settings = newSettings
 		for id, d := range h.docs {
@@ -478,14 +498,11 @@ func (h *rpcHost) handle(e rpcEnvelope) error {
 		}
 		return h.onClick(p)
 	case "winc/terminalExited":
-		var p struct {
-			ID uint64 `json:"id"`
-		}
+		var p terminalExit
 		if json.Unmarshal(e.Params, &p) != nil || p.ID == 0 {
 			return nil
 		}
-		// Release only after exit, so Winc retains the completed output tab.
-		return h.exitRun(p.ID)
+		return h.exitRun(p)
 	default:
 		if len(e.ID) > 0 {
 			return h.emit(map[string]any{"id": e.ID, "error": map[string]any{"code": -32601, "message": "Method not found"}})

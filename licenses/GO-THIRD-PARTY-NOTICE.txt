@@ -1,0 +1,14 @@
+Winc Code Runner binary distribution — Go runtime and standard library
+
+The native binaries are compiled with the Go toolchain and use Go's standard
+library. The Go copyright notice, BSD-style terms and additional patent grant
+are reproduced verbatim in go-LICENSE.txt and go-PATENTS.txt, from the actual
+Go 1.27.5 toolchain used for the published builds.
+
+These third-party permissions and notices are independent of the project's
+MITNC-1.0 license. The previously delivered v0.2.0 project source remains MIT.
+This notice supplements the historical v0.3.0 and v0.4.0 binary distributions;
+it does not replace, relicense or modify those release ZIPs or their hashes.
+From v0.5.0 onward these files are included inside the plugin ZIP.
+
+Go project: https://go.dev/

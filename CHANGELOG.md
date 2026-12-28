@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.5.0 — Bounded session history and native error navigation (2026-12-28)
+- Session-only last 20 runs (256 KiB budget), exact history rerun, clear history, workspace/settings invalidation.
+- Opt-in failed-run diagnostics, read only most recent supported failure (128 KiB output maximum); bounded source validation.
+- GCC/G++/Go/Python real failed-run parser and Winc Problems / explicit jump protocol. Rust location format fixture.
+- Clear stale diagnostics, handle fast exit/capture error, filter paths within workspace, avoid retaining logs.
+- Include Go standard library/runtime LICENSE and PATENTS notices unchanged.
+
 ## v0.4.0 — Project tasks and native terminal lifecycle (2026-12-28)
 - Explicit project task picker for Cargo, Go modules/packages, existing npm scripts, Maven/Gradle and their wrappers, Make, sbt compile/test.
 - Local PATH detection and missing-tool explanation; no automatic install or script execution during detection.

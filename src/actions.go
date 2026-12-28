@@ -28,10 +28,24 @@ type fileAction struct {
 	Candidates                      []projectCommand
 	TerminalIDs                     []uint64
 	ProjectChoice                   projectCommand
+	HistorySequences                []uint64
+	Errors                          []runDiagnostic
+	ErrorRoot                       string
+	ErrorSequence                   uint64
 }
 
 func (h *rpcHost) onAction(p actionParams) error {
 	switch p.Action {
+	case "history":
+		return h.historyPicker()
+	case "clear-history":
+		h.clearHistory()
+		return h.info("Code Runner: session run history cleared.")
+	case "errors":
+		return h.errorsPicker()
+	case "clear-errors":
+		h.diagnosticSequence = 0
+		return h.clearProblems(true)
 	case "stop":
 		return h.stopPicker()
 	case "rerun":
@@ -160,6 +174,26 @@ func (h *rpcHost) fileResponse(a fileAction, e rpcEnvelope) error {
 		return h.notice("Code Runner: workspace/settings changed; run again.")
 	}
 	switch a.Kind {
+	case "history-picker":
+		var r struct {
+			Index *int `json:"index"`
+		}
+		if json.Unmarshal(e.Result, &r) != nil || r.Index == nil || *r.Index < 0 || *r.Index >= len(a.HistorySequences) {
+			return nil
+		}
+		return h.rerunSequence(a.HistorySequences[*r.Index])
+	case "errors-picker":
+		var r struct {
+			Index *int `json:"index"`
+		}
+		if json.Unmarshal(e.Result, &r) != nil || r.Index == nil || *r.Index < 0 || *r.Index >= len(a.Errors) {
+			return nil
+		}
+		d := a.Errors[*r.Index]
+		if a.ErrorSequence != h.diagnosticSequence || a.ErrorRoot != h.errorRoot || !diagnosticStillCurrent(d, a.ErrorRoot) {
+			return h.info("Code Runner: source or diagnostics changed; rerun before navigating.")
+		}
+		return h.note("winc/openFile", map[string]any{"path": d.Path, "line": d.Line, "column": d.Column, "view": "text"})
 	case "run-project":
 		var r struct {
 			Index *int `json:"index"`
