@@ -1,6 +1,7 @@
 package main
 
 import (
+	"io"
 	"os"
 	"os/exec"
 )
@@ -13,5 +14,14 @@ func executeSbt(root, task string, utf8Output bool) error {
 	cmd.Stdin = os.Stdin
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
+	return cmd.Run()
+}
+
+func executeProjectCommand(argv []string, cwd string, in io.Reader, out, errOut io.Writer, utf8 bool) error {
+	cmd := exec.Command(argv[0], argv[1:]...)
+	cmd.Dir = cwd
+	cmd.Stdin = in
+	cmd.Stdout = out
+	cmd.Stderr = errOut
 	return cmd.Run()
 }

@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/base64"
 	"encoding/json"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -24,9 +25,52 @@ type actionParams struct {
 type fileAction struct {
 	Kind, File, Root, Profile, Args string
 	Settings                        runSettings
+	Candidates                      []projectCommand
+	TerminalIDs                     []uint64
+	ProjectChoice                   projectCommand
 }
 
 func (h *rpcHost) onAction(p actionParams) error {
+	switch p.Action {
+	case "stop":
+		return h.stopPicker()
+	case "rerun":
+		return h.rerun()
+	case "check-tools":
+		if len(h.filePending) > 0 || len(h.pending) > 0 {
+			return h.notice("Code Runner: finish the current choice first.")
+		}
+		items := []map[string]string{}
+		for _, profile := range profiles {
+			if profile.ID == "auto" || profile.ID == "custom" {
+				continue
+			}
+			value := profileTool(profile.ID)
+			label := profile.Label + " · AVAILABLE"
+			if value == "" {
+				label = profile.Label + " · MISSING"
+				value = "Not on PATH / 未检测到，请安装对应工具"
+			}
+			items = append(items, map[string]string{"label": label, "detail": value})
+		}
+		for _, kind := range []string{"cargo", "go", "npm", "maven", "gradle", "make", "sbt"} {
+			v, e := projectExecutable("", "", kind)
+			label := kind + " · AVAILABLE"
+			if e != nil {
+				label = kind + " · MISSING"
+				v = "Not on PATH / 未检测到"
+			}
+			items = append(items, map[string]string{"label": label, "detail": v})
+		}
+		req, e := h.request("winc/showPick", map[string]any{"title": "Code Runner · Local tool availability / 工具探测", "items": items})
+		if e == nil {
+			h.filePending[req] = fileAction{Kind: "tools", Settings: h.settings, Root: h.root}
+		}
+		return e
+	}
+	if p.Action == "run-project" && p.Context.Path == "" && h.root != "" {
+		p.Context.Path = h.root
+	}
 	if !isLocal(p.Context.Path, p.Context.Remote) {
 		return h.notice("Code Runner: open a saved local source file.")
 	}
@@ -34,6 +78,11 @@ func (h *rpcHost) onAction(p actionParams) error {
 	root := h.root
 	if root == "" {
 		root = filepath.Dir(file)
+		if p.Action == "run-project" {
+			if st, e := os.Stat(file); e == nil && st.IsDir() {
+				root = file
+			}
+		}
 	}
 	rel, e := filepath.Rel(root, file)
 	if e != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
@@ -46,6 +95,20 @@ func (h *rpcHost) onAction(p actionParams) error {
 	switch p.Action {
 	case "run":
 		return h.runFile(a, "")
+	case "run-project":
+		a.Candidates = projectCandidates(root, file)
+		if len(a.Candidates) == 0 {
+			return h.notice("Code Runner: no supported project build file near the current source within the workspace.")
+		}
+		items := []map[string]string{}
+		for _, c := range a.Candidates {
+			items = append(items, map[string]string{"label": c.Label, "detail": c.Detail})
+		}
+		req, e := h.request("winc/showPick", map[string]any{"title": "Code Runner · Run Project / 选择项目任务", "items": items})
+		if e == nil {
+			h.filePending[req] = a
+		}
+		return e
 	case "run-args":
 		id, e := h.request("winc/showInput", map[string]any{"title": "Code Runner · Program arguments / 本次参数", "value": a.Args, "placeholder": "--name \"two words\""})
 		if e == nil {
@@ -73,8 +136,7 @@ func (h *rpcHost) onAction(p actionParams) error {
 		if r == "" {
 			return h.notice("Code Runner: no build.sbt in this workspace.")
 		}
-		_, e := h.request("winc/openTerminal", map[string]any{"argv": []string{h.executable, "--mode=discover", "--root", r, "--utf8=" + strconv.FormatBool(a.Settings.ForceUTF8)}, "cwd": map[string]string{"path": r}, "save": "all", "show": true, "title": "sbt: discoveredMainClasses"})
-		return e
+		return h.openRun([]string{h.executable, "--mode=discover", "--root", r, "--utf8=" + strconv.FormatBool(a.Settings.ForceUTF8)}, r, "sbt: discoveredMainClasses", "all")
 	}
 	return nil
 }
@@ -82,10 +144,51 @@ func (h *rpcHost) fileResponse(a fileAction, e rpcEnvelope) error {
 	if len(e.Error) > 0 && string(e.Error) != "null" {
 		return h.notice("Code Runner: Winc could not complete the requested action.")
 	}
+	if a.Kind == "tools" {
+		return nil
+	}
+	if a.Kind == "stop-picker" {
+		var r struct {
+			Index *int `json:"index"`
+		}
+		if json.Unmarshal(e.Result, &r) != nil || r.Index == nil || *r.Index < 0 || *r.Index >= len(a.TerminalIDs) {
+			return nil
+		}
+		return h.stopRun(a.TerminalIDs[*r.Index])
+	}
 	if a.Settings != h.settings || (h.root != "" && a.Root != h.root) {
 		return h.notice("Code Runner: workspace/settings changed; run again.")
 	}
 	switch a.Kind {
+	case "run-project":
+		var r struct {
+			Index *int `json:"index"`
+		}
+		if json.Unmarshal(e.Result, &r) != nil || r.Index == nil || *r.Index < 0 || *r.Index >= len(a.Candidates) {
+			return nil
+		}
+		c := a.Candidates[*r.Index]
+		if c.Tool == "make" && c.Task == "prompt" {
+			a.Kind = "project-target"
+			a.ProjectChoice = c
+			req, e := h.request("winc/showInput", map[string]any{"title": "Make · target / 目标", "placeholder": "test"})
+			if e == nil {
+				h.filePending[req] = a
+			}
+			return e
+		}
+		return h.runProjectChoice(a, c)
+	case "project-target":
+		var r struct {
+			Value *string `json:"value"`
+		}
+		if json.Unmarshal(e.Result, &r) != nil || r.Value == nil || strings.TrimSpace(*r.Value) == "" {
+			return nil
+		}
+		c := a.ProjectChoice
+		c.Task = strings.TrimSpace(*r.Value)
+		c.Label = "Make · " + c.Task
+		return h.runProjectChoice(a, c)
 	case "run-args":
 		var r struct {
 			Value *string `json:"value"`
@@ -196,6 +299,17 @@ func (h *rpcHost) runFile(a fileAction, sel string) error {
 	if id != "scala-sbt" {
 		launchDir = a.Root
 	}
-	_, e = h.request("winc/openTerminal", map[string]any{"argv": argv, "cwd": map[string]string{"path": launchDir}, "title": title, "show": true, "save": save})
-	return e
+	return h.openRun(argv, launchDir, title, save)
+}
+
+func (h *rpcHost) runProjectChoice(a fileAction, c projectCommand) error {
+	extra, e := parseGenericArgs(a.Settings.ProjectArgs)
+	if e != nil {
+		return h.notice("Code Runner: " + e.Error())
+	}
+	if _, e = projectPlan(a.Root, c.Dir, c.Tool, c.Task, extra); e != nil {
+		return h.notice("Code Runner: " + e.Error())
+	}
+	argv := []string{h.executable, "--mode=project", "--root", a.Root, "--cwd", c.Dir, "--profile=" + c.Tool, "--project-task=" + c.Task, "--args=" + a.Settings.ProjectArgs, "--utf8=" + strconv.FormatBool(a.Settings.ForceUTF8)}
+	return h.openRun(argv, c.Dir, c.Label, "all")
 }

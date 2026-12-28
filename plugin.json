@@ -5,7 +5,7 @@
   "id": "dot.sbt-file-run",
   "name": "%plugin.name%",
   "description": "%plugin.description%",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "winc": ">=0.4.0",
   "license": "LicenseRef-MITNC-1.0",
   "platforms": [
@@ -109,6 +109,13 @@
         }
       },
       {
+        "key": "projectArgs",
+        "title": "项目任务额外参数 / Project task arguments",
+        "type": "string",
+        "default": "",
+        "description": "仅用于 Run Project，追加到所选构建工具命令，不影响单文件或 sbt runMain 参数。需自己提供必要的 --；sbt compile/test 固定任务不接收额外参数。"
+      },
+      {
         "key": "customExecutors",
         "title": "自定义执行器 JSON / Custom executors JSON",
         "type": "string",
@@ -177,6 +184,30 @@
         "when": {
           "remote": false
         }
+      },
+      {
+        "command": "main:dot.sbt-file-run.run-project",
+        "where": "toolbar",
+        "title": "%button.project%",
+        "when": {
+          "remote": false
+        }
+      },
+      {
+        "command": "main:dot.sbt-file-run.stop",
+        "where": "toolbar",
+        "title": "%button.stop%",
+        "when": {
+          "remote": false
+        }
+      },
+      {
+        "command": "main:dot.sbt-file-run.rerun",
+        "where": "toolbar",
+        "title": "%button.rerun%",
+        "when": {
+          "remote": false
+        }
       }
     ],
     "menus": [
@@ -239,6 +270,56 @@
           "extensions": [
             "scala"
           ],
+          "remote": false
+        }
+      },
+      {
+        "command": "main:dot.sbt-file-run.run-project",
+        "where": [
+          "editor",
+          "file",
+          "tab",
+          "folder",
+          "project"
+        ],
+        "title": "%command.project%",
+        "when": {
+          "remote": false
+        }
+      },
+      {
+        "command": "main:dot.sbt-file-run.stop",
+        "where": [
+          "editor",
+          "tab",
+          "project"
+        ],
+        "title": "%command.stop%",
+        "when": {
+          "remote": false
+        }
+      },
+      {
+        "command": "main:dot.sbt-file-run.rerun",
+        "where": [
+          "editor",
+          "tab",
+          "project"
+        ],
+        "title": "%command.rerun%",
+        "when": {
+          "remote": false
+        }
+      },
+      {
+        "command": "main:dot.sbt-file-run.check-tools",
+        "where": [
+          "editor",
+          "tab",
+          "project"
+        ],
+        "title": "%command.tools%",
+        "when": {
           "remote": false
         }
       }

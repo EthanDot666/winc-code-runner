@@ -5,5 +5,12 @@
   "command.runArgs": "Code Runner: Run with Arguments",
   "command.template": "Code Runner: Run with Template",
   "command.selection": "Code Runner: Run Selected Script",
-  "command.discover": "Code Runner: Show sbt Main Classes"
+  "command.discover": "Code Runner: Show sbt Main Classes",
+  "button.project": "Project ▾",
+  "button.stop": "Stop",
+  "button.rerun": "Rerun",
+  "command.project": "Code Runner: Run Project",
+  "command.stop": "Code Runner: Stop Own Run",
+  "command.rerun": "Code Runner: Rerun Last",
+  "command.tools": "Code Runner: Check Local Tools"
 }

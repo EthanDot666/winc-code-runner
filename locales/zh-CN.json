@@ -5,5 +5,12 @@
   "command.runArgs": "Code Runner：带参数运行",
   "command.template": "Code Runner：选用模板运行",
   "command.selection": "Code Runner：运行选中脚本",
-  "command.discover": "Code Runner：查看 sbt 主类"
+  "command.discover": "Code Runner：查看 sbt 主类",
+  "button.project": "项目 ▾",
+  "button.stop": "停止",
+  "button.rerun": "再运行",
+  "command.project": "Code Runner：运行项目任务",
+  "command.stop": "Code Runner：停止本插件运行",
+  "command.rerun": "Code Runner：再次运行",
+  "command.tools": "Code Runner：探测本机工具"
 }

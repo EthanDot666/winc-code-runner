@@ -42,6 +42,7 @@ type runSettings struct {
 	WorkingDirectory string `json:"workingDirectory"`
 	CustomDirectory  string `json:"customDirectory"`
 	CustomExecutors  string `json:"customExecutors"`
+	ProjectArgs      string `json:"projectArgs"`
 }
 
 func decodeSettings(raw json.RawMessage) runSettings {
@@ -120,12 +121,18 @@ type rpcHost struct {
 	docs        map[uint64]*docState
 	pending     map[uint64]pendingInput
 	filePending map[uint64]fileAction
+	opening     map[uint64]terminalRun
+	active      map[uint64]activeTerminal
+	stopping    map[uint64]uint64
+	earlyExit   map[uint64]bool
+	lastRun     *terminalRun
+	runSequence uint64
 
 	next uint64
 }
 
 func newHost(out io.Writer, exe string) *rpcHost {
-	return &rpcHost{out: out, executable: exe, settings: runSettings{ForceUTF8: true}, docs: map[uint64]*docState{}, pending: map[uint64]pendingInput{}, filePending: map[uint64]fileAction{}}
+	return &rpcHost{out: out, executable: exe, settings: runSettings{ForceUTF8: true}, docs: map[uint64]*docState{}, pending: map[uint64]pendingInput{}, filePending: map[uint64]fileAction{}, opening: map[uint64]terminalRun{}, active: map[uint64]activeTerminal{}, stopping: map[uint64]uint64{}, earlyExit: map[uint64]bool{}}
 }
 func isLocal(p string, remote json.RawMessage) bool {
 	return filepath.IsAbs(p) && (len(remote) == 0 || string(remote) == "null")
@@ -209,6 +216,7 @@ func (h *rpcHost) setWorkspace(p place) error {
 	// Pending dialog answers are no longer valid in another project.
 	h.pending = map[uint64]pendingInput{}
 	h.filePending = map[uint64]fileAction{}
+	h.lastRun = nil
 	h.root = root
 	for id, d := range h.docs {
 		if e := h.decorations(id, d); e != nil {
@@ -324,8 +332,7 @@ func (h *rpcHost) launch(p clickParams, args string) error {
 	// the selected main and saved source digest again AFTER Winc saves documents.
 	root := sbtRoot(h.root, d.path)
 	argv := []string{h.executable, "--mode=run", "--file", d.path, "--root", root, "--project=" + h.settings.ProjectID, "--entry=" + c.Entry.Class, "--line=" + strconv.Itoa(c.Entry.Line), "--source-sha256=" + sourceHash(d.text), "--args=" + args, "--utf8=" + strconv.FormatBool(h.settings.ForceUTF8)}
-	_, err := h.request("winc/openTerminal", map[string]any{"argv": argv, "cwd": map[string]string{"path": root}, "save": "all", "show": true, "title": "sbt: " + c.Entry.Class})
-	return err
+	return h.openRun(argv, root, "sbt: "+c.Entry.Class, "all")
 }
 func (h *rpcHost) onClick(p clickParams) error {
 	_, c, ok := h.lookup(p)
@@ -347,6 +354,21 @@ func (h *rpcHost) onClick(p clickParams) error {
 func (h *rpcHost) onResponse(e rpcEnvelope) error {
 	var id uint64
 	if json.Unmarshal(e.ID, &id) != nil {
+		return nil
+	}
+	if run, ok := h.opening[id]; ok {
+		delete(h.opening, id)
+		return h.handleOpenResponse(run, e)
+	}
+	if terminal, ok := h.stopping[id]; ok {
+		delete(h.stopping, id)
+		if len(e.Error) > 0 && string(e.Error) != "null" {
+			if v, ok := h.active[terminal]; ok {
+				v.Stopping = false
+				h.active[terminal] = v
+			}
+			return h.notice("Code Runner: Winc could not stop the selected terminal.")
+		}
 		return nil
 	}
 	if p, ok := h.filePending[id]; ok {
@@ -406,7 +428,11 @@ func (h *rpcHost) handle(e rpcEnvelope) error {
 		if json.Unmarshal(e.Params, &p) != nil {
 			return nil
 		}
-		h.settings = decodeSettings(p.Settings)
+		newSettings := decodeSettings(p.Settings)
+		if newSettings != h.settings {
+			h.lastRun = nil
+		}
+		h.settings = newSettings
 		for id, d := range h.docs {
 			if e := h.decorations(id, d); e != nil {
 				return e
@@ -459,8 +485,7 @@ func (h *rpcHost) handle(e rpcEnvelope) error {
 			return nil
 		}
 		// Release only after exit, so Winc retains the completed output tab.
-		_, err := h.request("winc/releaseTerminal", map[string]uint64{"id": p.ID})
-		return err
+		return h.exitRun(p.ID)
 	default:
 		if len(e.ID) > 0 {
 			return h.emit(map[string]any{"id": e.ID, "error": map[string]any{"code": -32601, "message": "Method not found"}})

@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -118,5 +119,37 @@ func executeSbt(root, task string, utf8Output bool) error {
 	cmd.Stdin = os.Stdin
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
+	return cmd.Run()
+}
+
+// .cmd/.bat are unavoidable for npm and the official Maven/Gradle wrappers.
+// Keep tokens independent, restrict metacharacters and disable expansion.
+// This path is deliberately limited to the selected known project tools;
+// generic custom executors never silently invoke cmd.exe.
+func executeProjectCommand(argv []string, cwd string, in io.Reader, out, errOut io.Writer, utf8 bool) error {
+	program := argv[0]
+	ext := strings.ToLower(filepath.Ext(program))
+	var cmd *exec.Cmd
+	if ext == ".cmd" || ext == ".bat" {
+		quoted, err := windowsBatchArguments(argv)
+		if err != nil {
+			return err
+		}
+		comspec := os.Getenv("ComSpec")
+		if comspec == "" {
+			comspec = filepath.Join(os.Getenv("SystemRoot"), "System32", "cmd.exe")
+		}
+		if !filepath.IsAbs(comspec) {
+			return fmt.Errorf("invalid ComSpec")
+		}
+		cmd = exec.Command(comspec)
+		cmd.SysProcAttr = &syscall.SysProcAttr{CmdLine: `"` + comspec + `" /D /V:OFF /S /C "` + quoted + `"`}
+	} else {
+		cmd = exec.Command(program, argv[1:]...)
+	}
+	cmd.Dir = cwd
+	cmd.Stdin = in
+	cmd.Stdout = out
+	cmd.Stderr = errOut
 	return cmd.Run()
 }

@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.4.0 — Project tasks and native terminal lifecycle (2026-12-28)
+- Explicit project task picker for Cargo, Go modules/packages, existing npm scripts, Maven/Gradle and their wrappers, Make, sbt compile/test.
+- Local PATH detection and missing-tool explanation; no automatic install or script execution during detection.
+- Scoped Stop/Rerun using Winc-owned terminal handles, early-exit race handling, settings/workspace invalidation.
+- Isolated project command argument setting, bounded script metadata, symlink/workspace checks.
+- Preserved v0.3.0 single-file/selection and pure sbt entry APIs.
+
 ## v0.3.0 — Winc Code Runner (2026-12-28)
 - Converted the existing pure sbt runner into a general native code runner.
 - Added auto/explicit fixed language templates and native template selection.

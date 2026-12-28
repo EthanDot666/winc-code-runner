@@ -11,8 +11,8 @@ import subprocess
 import tempfile
 
 class Host:
-    def __init__(self, binary, root, settings=None):
-        self.p = subprocess.Popen([str(binary), "--mode=rpc"], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+    def __init__(self, binary, root, settings=None, env=None):
+        self.p = subprocess.Popen([str(binary), "--mode=rpc"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env)
         self.send("winc/initialize", {"protocol": 1, "version": "0.4.0", "workspace": {"path": str(root)}, "settings": settings or {}})
     def write(self, obj):
         raw = json.dumps(obj, ensure_ascii=False).encode()

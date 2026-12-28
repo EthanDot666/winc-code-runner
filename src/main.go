@@ -148,7 +148,8 @@ func run() error {
 	project := flag.String("project", "", "optional sbt subproject ID")
 	terminal := flag.Bool("terminal", false, "force numbered selection instead of Windows popup")
 	version := flag.Bool("version", false, "show version")
-	profileID := flag.String("profile", "", "generic runner template")
+	profileID := flag.String("profile", "", "generic or project runner template")
+	projectTask := flag.String("project-task", "", "explicit selected project task")
 	cwd := flag.String("cwd", "", "generic runner working directory")
 	executors := flag.String("executors", "", "explicit executor JSON")
 	selection := flag.String("selection-base64", "", "explicit selected script snapshot")
@@ -156,11 +157,16 @@ func run() error {
 	utf8Output := flag.Bool("utf8", true, "temporarily use UTF-8 on Windows")
 	flag.Parse()
 	if *version {
-		fmt.Println("Winc Code Runner 0.3.0")
+		fmt.Println("Winc Code Runner 0.4.0")
 		return nil
 	}
 	if *mode == "rpc" {
 		return serveRPC(os.Stdin, os.Stdout)
+	}
+	if *mode == "project" {
+		restore := configureConsoleUTF8(*utf8Output)
+		defer restore()
+		return runProject(*root, *cwd, *profileID, *projectTask, *programArgs, *utf8Output)
 	}
 	if *mode == "discover" {
 		if !filepath.IsAbs(*root) {

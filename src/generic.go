@@ -351,6 +351,9 @@ func executePlan(steps [][]string, cwd string, in io.Reader, out, errOut io.Writ
 			return errors.New("batch executors require an explicit safe shell wrapper; choose a native executable")
 		}
 		command := exec.Command(program, argv[1:]...)
+		if command.Err != nil {
+			return fmt.Errorf("%s was not found or executable on PATH. Install the corresponding compiler/interpreter (or choose an explicit executable in settings), then restart Winc if needed: %w", program, command.Err)
+		}
 		if runtime.GOOS == "windows" && (strings.EqualFold(filepath.Ext(command.Path), ".bat") || strings.EqualFold(filepath.Ext(command.Path), ".cmd")) {
 			return errors.New("batch executors require a native alternative")
 		}
