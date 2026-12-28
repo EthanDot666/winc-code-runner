@@ -33,24 +33,25 @@ type place struct {
 	Remote json.RawMessage `json:"remote"`
 }
 type runSettings struct {
-	ProjectID          string `json:"projectId"`
-	ProgramArgs        string `json:"programArgs"`
-	ForceUTF8          bool   `json:"forceUTF8"`
-	TerminalChoice     bool   `json:"terminalChoice"`
-	DefaultProfile     string `json:"defaultProfile"`
-	ScalaProfile       string `json:"scalaProfile"`
-	WorkingDirectory   string `json:"workingDirectory"`
-	CustomDirectory    string `json:"customDirectory"`
-	CustomExecutors    string `json:"customExecutors"`
-	ProjectArgs        string `json:"projectArgs"`
-	ProjectToolArgs    string `json:"projectToolArgs"`
-	ProjectOverrides   string `json:"projectOverrides"`
-	LanguageOverrides  string `json:"languageOverrides"`
-	NamedTemplates     string `json:"namedTemplates"`
-	FileRules          string `json:"fileRules"`
-	CCompiler          string `json:"cCompiler"`
-	CPPCompiler        string `json:"cppCompiler"`
-	DiagnosticsEnabled bool   `json:"diagnosticsEnabled"`
+	ProjectID            string `json:"projectId"`
+	ProgramArgs          string `json:"programArgs"`
+	ForceUTF8            bool   `json:"forceUTF8"`
+	TerminalChoice       bool   `json:"terminalChoice"`
+	DefaultProfile       string `json:"defaultProfile"`
+	ScalaProfile         string `json:"scalaProfile"`
+	WorkingDirectory     string `json:"workingDirectory"`
+	CustomDirectory      string `json:"customDirectory"`
+	CustomExecutors      string `json:"customExecutors"`
+	ProjectArgs          string `json:"projectArgs"`
+	ProjectToolArgs      string `json:"projectToolArgs"`
+	ProjectOverrides     string `json:"projectOverrides"`
+	LanguageOverrides    string `json:"languageOverrides"`
+	NamedTemplates       string `json:"namedTemplates"`
+	FileRules            string `json:"fileRules"`
+	CCompiler            string `json:"cCompiler"`
+	CPPCompiler          string `json:"cppCompiler"`
+	ShowExecutionSummary bool   `json:"showExecutionSummary"`
+	DiagnosticsEnabled   bool   `json:"diagnosticsEnabled"`
 }
 
 func decodeSettings(raw json.RawMessage) runSettings {

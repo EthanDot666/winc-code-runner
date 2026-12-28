@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 )
 
 var safeProject = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]*$`)
@@ -156,9 +157,11 @@ func run() error {
 	selection := flag.String("selection-base64", "", "explicit selected script snapshot")
 	programArgs := flag.String("args", "", "arguments for Scala main (not sbt options)")
 	utf8Output := flag.Bool("utf8", true, "temporarily use UTF-8 on Windows")
+	summary := flag.Bool("summary", false, "show command completion status and elapsed time")
 	flag.Parse()
+	execution.summary = *summary && (*mode == "run" || *mode == "generic" || *mode == "project" || *mode == "discover")
 	if *version {
-		fmt.Println("Winc Code Runner 0.12.0")
+		fmt.Println("Winc Code Runner 0.13.0")
 		return nil
 	}
 	if *mode == "rpc" {
@@ -231,6 +234,7 @@ func run() error {
 	}
 	entry, ok := chooseEntry(entries, pick)
 	if !ok {
+		execution.cancelled = true
 		fmt.Println("Cancelled. No sbt command executed.")
 		return nil
 	}
@@ -239,8 +243,18 @@ func run() error {
 	return executeSbt(*root, command, *utf8Output)
 }
 func main() {
-	if err := run(); err != nil {
+	start := time.Now()
+	err := run()
+	if err != nil {
 		fmt.Fprintln(os.Stderr, "[Code Runner]", err)
-		os.Exit(1)
+	}
+	if execution.summary {
+		if summary := completion(err, time.Since(start)); summary != "" {
+			fmt.Println(summary)
+		}
+	}
+	if err != nil {
+		code, _ := runExitCode(err)
+		os.Exit(code)
 	}
 }

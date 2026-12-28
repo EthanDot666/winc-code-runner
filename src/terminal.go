@@ -12,6 +12,7 @@ type terminalRun struct {
 	Settings                    runSettings
 	Sequence                    uint64
 	ReadyAt                     time.Time
+	RequestedAt                 time.Time
 }
 type activeTerminal struct {
 	Run      terminalRun
@@ -25,8 +26,11 @@ func (h *rpcHost) openRun(argv []string, cwd, title, save string) error {
 	if len(h.opening)+len(h.active)+len(h.captures) >= 32 {
 		return h.notice("Code Runner: at most 32 owned terminals can run; stop or finish a run first.")
 	}
+	if h.settings.ShowExecutionSummary && runFlag(argv, "summary") == "" {
+		argv = append(append([]string(nil), argv...), "--summary=true")
+	}
 	h.runSequence++
-	r := terminalRun{Argv: append([]string(nil), argv...), Cwd: cwd, Title: title, Save: save, Workspace: h.root, Settings: h.settings, Sequence: h.runSequence}
+	r := terminalRun{Argv: append([]string(nil), argv...), Cwd: cwd, Title: title, Save: save, Workspace: h.root, Settings: h.settings, Sequence: h.runSequence, RequestedAt: time.Now()}
 	if h.settings.DiagnosticsEnabled {
 		h.diagnosticSequence = r.Sequence
 		if e := h.clearProblems(true); e != nil {
@@ -48,18 +52,23 @@ func (h *rpcHost) handleOpenResponse(r terminalRun, e rpcEnvelope) error {
 		if x.Message == "" {
 			x.Message = "Winc could not open the terminal"
 		}
+		h.rememberRun(r, "launch failed", nil)
+		h.recordDuration(r, time.Now())
 		return h.notice("Code Runner: " + x.Message)
 	}
 	var result struct {
 		ID uint64 `json:"id"`
 	}
 	if json.Unmarshal(e.Result, &result) != nil || result.ID == 0 {
+		h.rememberRun(r, "launch failed", nil)
+		h.recordDuration(r, time.Now())
 		return h.notice("Code Runner: invalid terminal handle returned by Winc.")
 	}
 	r.ReadyAt = nowReady()
 	if early, ok := h.earlyExit[result.ID]; ok {
 		delete(h.earlyExit, result.ID)
 		h.rememberRun(r, exitState(early.Exit, false), early.Exit.Code)
+		h.recordDuration(r, early.At)
 		if !early.Released {
 			return h.maybeCapture(result.ID, r, early.Exit, false)
 		}
@@ -95,7 +104,7 @@ func (h *rpcHost) exitRun(exit terminalExit) error {
 		}
 	}
 	hold := len(h.opening) > 0 && h.settings.DiagnosticsEnabled && exit.Code != nil && *exit.Code != 0
-	h.earlyExit[id] = earlyTerminalExit{exit, !hold}
+	h.earlyExit[id] = earlyTerminalExit{Exit: exit, Released: !hold, At: time.Now()}
 	if hold {
 		return nil
 	}

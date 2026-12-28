@@ -89,7 +89,7 @@ func executeSbt(root, task string, utf8Output bool) error {
 		cmd.Stdin = os.Stdin
 		cmd.Stdout = os.Stdout
 		cmd.Stderr = os.Stderr
-		return cmd.Run()
+		return runTracked(cmd)
 	}
 	bat, err := exec.LookPath("sbt.bat")
 	if err != nil {
@@ -119,7 +119,7 @@ func executeSbt(root, task string, utf8Output bool) error {
 	cmd.Stdin = os.Stdin
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
-	return cmd.Run()
+	return runTracked(cmd)
 }
 
 // .cmd/.bat are unavoidable for npm and the official Maven/Gradle wrappers.
@@ -151,7 +151,7 @@ func executeProjectCommand(argv []string, cwd string, in io.Reader, out, errOut 
 	cmd.Stdin = in
 	cmd.Stdout = out
 	cmd.Stderr = errOut
-	return cmd.Run()
+	return runTracked(cmd)
 }
 
 // Java launchers that decode command-line arguments through Windows ACP can
@@ -194,4 +194,12 @@ func warnJavaACP(args []string, out io.Writer) {
 			return
 		}
 	}
+}
+
+func nativeExitCode(e *exec.ExitError) (int, bool) {
+	c := e.ExitCode()
+	if c == -1 {
+		return 1, false
+	}
+	return c, true
 }

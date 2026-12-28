@@ -18,11 +18,14 @@ type terminalExit struct {
 type earlyTerminalExit struct {
 	Exit     terminalExit
 	Released bool
+	At       time.Time
 }
 type historyRecord struct {
-	Run    terminalRun
-	Status string
-	Exit   *int
+	Run      terminalRun
+	Status   string
+	Exit     *int
+	Duration time.Duration
+	Finished bool
 }
 
 func runBytes(r terminalRun) int {
@@ -36,7 +39,7 @@ func (h *rpcHost) rememberRun(r terminalRun, status string, code *int) {
 	if r.Sequence <= h.historyFloor || r.Workspace != h.root || r.Settings != h.settings {
 		return
 	}
-	h.history = append(h.history, historyRecord{r, status, code})
+	h.history = append(h.history, historyRecord{Run: r, Status: status, Exit: code})
 	sort.Slice(h.history, func(i, j int) bool { return h.history[i].Run.Sequence > h.history[j].Run.Sequence })
 	bytes := 0
 	keep := 0
@@ -62,11 +65,21 @@ func (h *rpcHost) rememberRun(r terminalRun, status string, code *int) {
 	}
 }
 func (h *rpcHost) recordExit(r terminalRun, e terminalExit, stopped bool) {
+	h.recordDuration(r, time.Now())
 	state := exitState(e, stopped)
 	for i := range h.history {
 		if h.history[i].Run.Sequence == r.Sequence {
 			h.history[i].Status = state
 			h.history[i].Exit = e.Code
+			break
+		}
+	}
+}
+func (h *rpcHost) recordDuration(r terminalRun, at time.Time) {
+	for i := range h.history {
+		if h.history[i].Run.Sequence == r.Sequence && !r.RequestedAt.IsZero() {
+			h.history[i].Duration = at.Sub(r.RequestedAt)
+			h.history[i].Finished = true
 			break
 		}
 	}
@@ -102,14 +115,28 @@ func (h *rpcHost) historyPicker() error {
 	a := fileAction{Kind: "history-picker", Root: h.root, Settings: h.settings}
 	for _, v := range h.history {
 		state := v.Status
-		if v.Exit != nil && *v.Exit != 0 {
-			state = fmt.Sprintf("%s (%d)", state, *v.Exit)
+		if state == "success" && runFlag(v.Run.Argv, "mode") == "run" && runFlag(v.Run.Argv, "entry") == "" {
+			// The legacy in-terminal sbt picker can exit zero on cancellation.
+			// Stable Winc supplies the terminal exit only, not the picker result.
+			state = "exited"
+		}
+		if v.Exit != nil {
+			// Host observes the helper/launcher, not a nested JVM, shell or compiler.
+			state = fmt.Sprintf("%s (terminal exit %d)", state, *v.Exit)
 		}
 		kind := runFlag(v.Run.Argv, "profile")
 		if kind == "" {
 			kind = runFlag(v.Run.Argv, "mode")
 		}
-		detail := v.Run.ReadyAt.Format("15:04:05") + " · " + kind + " · " + v.Run.Cwd
+		start := v.Run.RequestedAt
+		if start.IsZero() {
+			start = v.Run.ReadyAt
+		}
+		detail := start.Format("15:04:05") + " · " + kind
+		if v.Finished {
+			detail += " · observed " + elapsedText(v.Duration)
+		}
+		detail += " · " + v.Run.Cwd
 		items = append(items, map[string]string{"label": v.Run.Title + " · " + state, "detail": detail})
 		a.HistorySequences = append(a.HistorySequences, v.Run.Sequence)
 	}

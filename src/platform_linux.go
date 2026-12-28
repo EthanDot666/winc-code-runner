@@ -4,6 +4,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"syscall"
 )
 
 func nativeChoose(entries []Entry) (int, bool, bool) { return 0, false, false }
@@ -14,7 +15,7 @@ func executeSbt(root, task string, utf8Output bool) error {
 	cmd.Stdin = os.Stdin
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
-	return cmd.Run()
+	return runTracked(cmd)
 }
 
 func executeProjectCommand(argv []string, cwd string, in io.Reader, out, errOut io.Writer, utf8 bool) error {
@@ -23,7 +24,18 @@ func executeProjectCommand(argv []string, cwd string, in io.Reader, out, errOut 
 	cmd.Stdin = in
 	cmd.Stdout = out
 	cmd.Stderr = errOut
-	return cmd.Run()
+	return runTracked(cmd)
 }
 
 func warnJavaACP(_ []string, _ io.Writer) {}
+
+func nativeExitCode(e *exec.ExitError) (int, bool) {
+	if status, ok := e.Sys().(syscall.WaitStatus); ok && status.Signaled() {
+		return 128 + int(status.Signal()), true
+	}
+	c := e.ExitCode()
+	if c < 0 {
+		return 1, false
+	}
+	return c, true
+}

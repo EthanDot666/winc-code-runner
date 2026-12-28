@@ -384,7 +384,7 @@ func executePlan(steps [][]string, cwd string, in io.Reader, out, errOut io.Writ
 			command.Env = pythonUTF8Environment(os.Environ())
 		}
 		fmt.Fprintln(out, "[Code Runner]", program)
-		if e := command.Run(); e != nil {
+		if e := runTracked(command); e != nil {
 			return fmt.Errorf("%s: %w", program, e)
 		}
 	}

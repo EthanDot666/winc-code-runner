@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.13.0 — Exact launcher exit status and execution timing
+
+- Preserve direct child exit codes across file, Scala sbt and project tasks; Linux signal exits use the conventional 128+signal code. No conflation with nested build tools or scripts.
+- Optional default-off completion summary: elapsed time, success/nonzero launcher code, cancellation or failure before child launch. No output capture.
+- Session history records terminal open failures, actual Winc exit status, observed duration and owned Stop, without claiming internal cancellation or child status from terminal exit alone.
+- Linux/Windows native fixture tests exercise real exit codes, npm wrapper parity, controlled sbt launcher, cancellation and owned process tree termination; real Winc GUI/ConPTY remains unverified.
+
 ## v0.12.0 — Scala/sbt/JVM failure diagnostics
 - Opt-in JVM compiler locations for Java/javac, Scala CLI, pure sbt line runMain/project compile/test and Maven/Gradle known formats.
 - Distinguish Scala 3 dotc zero-based columns from one-based Scala 2/Zinc/Maven and javac caret positions; bounded multi-line summary, source echo excluded.
