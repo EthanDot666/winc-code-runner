@@ -1,0 +1,9 @@
+{
+  "plugin.name": "Dot sbt File Run",
+  "plugin.description": "Run individual Scala main classes from clickable line decorations using pure sbt, with toolbar fallback.",
+  "command.run": "Dot: Run Main from Current Scala File",
+  "command.discover": "Dot: Show Compiled sbt Main Classes",
+  "button.run": "Run ▾",
+  "command.runArgs": "Dot: Run Current Scala File with Arguments",
+  "button.runArgs": "Run + Args"
+}

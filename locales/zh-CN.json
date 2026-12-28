@@ -1,0 +1,9 @@
+{
+  "plugin.name": "Dot Scala 文件运行器",
+  "plugin.description": "在 Scala 入口行显示 Run 和 Run + Args，使用纯 sbt；保留工具栏运行入口。",
+  "command.run": "Dot：从当前 Scala 文件运行",
+  "command.discover": "Dot：查看 sbt 编译后的主类",
+  "button.run": "Run ▾",
+  "command.runArgs": "Dot：带参数运行当前 Scala 文件",
+  "button.runArgs": "Run + Args"
+}

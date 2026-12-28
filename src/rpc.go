@@ -1,0 +1,497 @@
+package main
+
+import (
+	"bufio"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"unicode/utf8"
+)
+
+// Winc 0.4.0 code-plugin protocol, JSON-RPC 2.0 Content-Length framing.
+// No filesystem reads of source are needed to decorate: use editor snapshots.
+const maxSource = 4 * 1024 * 1024
+const maxFrame = 32 * 1024 * 1024
+const maxDocuments = 64
+const maxCached = 16 * 1024 * 1024
+
+type rpcEnvelope struct {
+	JSONRPC string          `json:"jsonrpc"`
+	ID      json.RawMessage `json:"id,omitempty"`
+	Method  string          `json:"method,omitempty"`
+	Params  json.RawMessage `json:"params,omitempty"`
+	Result  json.RawMessage `json:"result,omitempty"`
+	Error   json.RawMessage `json:"error,omitempty"`
+}
+type place struct {
+	Path   string          `json:"path"`
+	Remote json.RawMessage `json:"remote"`
+}
+type runSettings struct {
+	ProjectID   string `json:"projectId"`
+	ProgramArgs string `json:"programArgs"`
+	ForceUTF8   bool   `json:"forceUTF8"`
+}
+
+func decodeSettings(raw json.RawMessage) runSettings {
+	s := runSettings{ForceUTF8: true}
+	if len(raw) > 0 {
+		_ = json.Unmarshal(raw, &s)
+	}
+	return s
+}
+
+type initParams struct {
+	Settings  json.RawMessage `json:"settings"`
+	Workspace place           `json:"workspace"`
+	Locale    string          `json:"locale"`
+}
+type openDocument struct {
+	Document uint64          `json:"document"`
+	Revision uint64          `json:"revision"`
+	Path     string          `json:"path"`
+	Remote   json.RawMessage `json:"remote"`
+	Text     *string         `json:"text"`
+}
+type point struct {
+	Line   int `json:"line"`
+	Column int `json:"column"`
+}
+type textChange struct {
+	Start point  `json:"start"`
+	End   point  `json:"end"`
+	Text  string `json:"text"`
+}
+type changedDocument struct {
+	Document     uint64       `json:"document"`
+	Revision     uint64       `json:"revision"`
+	BaseRevision *uint64      `json:"baseRevision"`
+	Text         *string      `json:"text"`
+	Changes      []textChange `json:"changes"`
+}
+type clickParams struct {
+	Document uint64 `json:"document"`
+	Revision uint64 `json:"revision"`
+	Line     int    `json:"line"`
+	ID       string `json:"id"`
+	Item     string `json:"item"`
+}
+type decoration struct {
+	Line    int    `json:"line"`
+	Text    string `json:"text"`
+	Icon    string `json:"icon,omitempty"`
+	ID      string `json:"id"`
+	Tooltip string `json:"tooltip"`
+	Color   string `json:"color"`
+}
+type choice struct {
+	Entry    Entry
+	WithArgs bool
+}
+type docState struct {
+	path     string
+	text     string
+	revision uint64
+	valid    bool
+	choices  map[string]choice
+}
+type pendingInput struct {
+	click    clickParams
+	root     string
+	settings runSettings
+}
+type rpcHost struct {
+	out        io.Writer
+	root       string
+	executable string
+	locale     string
+	settings   runSettings
+	docs       map[uint64]*docState
+	pending    map[uint64]pendingInput
+
+	next uint64
+}
+
+func newHost(out io.Writer, exe string) *rpcHost {
+	return &rpcHost{out: out, executable: exe, settings: runSettings{ForceUTF8: true}, docs: map[uint64]*docState{}, pending: map[uint64]pendingInput{}}
+}
+func isLocal(p string, remote json.RawMessage) bool {
+	return filepath.IsAbs(p) && (len(remote) == 0 || string(remote) == "null")
+}
+func (h *rpcHost) emit(m map[string]any) error {
+	m["jsonrpc"] = "2.0"
+	b, e := json.Marshal(m)
+	if e != nil {
+		return e
+	}
+	if _, e = fmt.Fprintf(h.out, "Content-Length: %d\r\n\r\n", len(b)); e != nil {
+		return e
+	}
+	_, e = h.out.Write(b)
+	return e
+}
+func (h *rpcHost) note(method string, params any) error {
+	return h.emit(map[string]any{"method": method, "params": params})
+}
+func (h *rpcHost) request(method string, params any) (uint64, error) {
+	h.next++
+	return h.next, h.emit(map[string]any{"id": h.next, "method": method, "params": params})
+}
+func (h *rpcHost) notice(message string) error {
+	return h.note("winc/notify", map[string]any{"level": "error", "message": message})
+}
+func (h *rpcHost) decorations(id uint64, d *docState) error {
+	d.choices = map[string]choice{}
+	items := []decoration{}
+	if d.valid && len(d.text) <= maxSource {
+		if _, err := taskFor(h.root, d.path, ""); err == nil {
+			entries := entriesFor(d.text)
+			// Cap the number while maintaining deterministic, unique revision-bound IDs.
+			if len(entries) > 2000 {
+				entries = entries[:2000]
+			}
+			perLine := map[int]int{}
+			for _, e := range entries {
+				perLine[e.Line]++
+			}
+			for i, e := range entries {
+				for _, a := range []bool{false, true} {
+					label, icon := "Run", "winc:run"
+					if a {
+						label, icon = "Run + Args", ""
+					}
+					if perLine[e.Line] > 1 {
+						label += " " + e.Class
+					}
+					key := fmt.Sprintf("%d:%d:%d:%t", id, d.revision, i, a)
+					d.choices[key] = choice{Entry: e, WithArgs: a}
+					items = append(items, decoration{Line: e.Line, Text: label, Icon: icon, ID: key, Tooltip: label + " " + e.Class + " (sbt)", Color: "accent"})
+				}
+			}
+		}
+	}
+	return h.note("winc/setDecorations", map[string]any{"document": id, "revision": d.revision, "items": items})
+}
+func (h *rpcHost) memoryOK(id uint64, text string) bool {
+	if len(text) > maxSource {
+		return false
+	}
+	total := len(text)
+	for k, d := range h.docs {
+		if k != id {
+			total += len(d.text)
+		}
+	}
+	return total <= maxCached && (len(h.docs) < maxDocuments || h.docs[id] != nil)
+}
+func (h *rpcHost) setWorkspace(p place) error {
+	root := ""
+	if isLocal(p.Path, p.Remote) {
+		root = filepath.Clean(p.Path)
+	}
+	if h.root == root {
+		return nil
+	}
+	// Pending dialog answers are no longer valid in another project.
+	h.pending = map[uint64]pendingInput{}
+	h.root = root
+	for id, d := range h.docs {
+		if e := h.decorations(id, d); e != nil {
+			return e
+		}
+	}
+	return nil
+}
+
+// Winc incremental ranges are 1-based Unicode scalar columns, in the document
+// before each successive edit. Exclude the CR/LF from a line's valid positions.
+func byteOffset(text string, p point) (int, bool) {
+	if p.Line < 1 || p.Column < 1 {
+		return 0, false
+	}
+	start := 0
+	for line := 1; line < p.Line; line++ {
+		i := strings.IndexByte(text[start:], '\n')
+		if i < 0 {
+			return 0, false
+		}
+		start += i + 1
+	}
+	end := len(text)
+	if i := strings.IndexByte(text[start:], '\n'); i >= 0 {
+		end = start + i
+	}
+	if end > start && text[end-1] == '\r' {
+		end--
+	}
+	off := start
+	for col := 1; col < p.Column; col++ {
+		if off >= end {
+			return 0, false
+		}
+		_, n := utf8.DecodeRuneInString(text[off:end])
+		off += n
+	}
+	return off, off <= end
+}
+func applyChanges(old string, changes []textChange) (string, bool) {
+	v := old
+	for _, c := range changes {
+		a, ok := byteOffset(v, c.Start)
+		if !ok {
+			return "", false
+		}
+		b, ok := byteOffset(v, c.End)
+		if !ok || b < a || len(v)-(b-a)+len(c.Text) > maxSource {
+			return "", false
+		}
+		v = v[:a] + c.Text + v[b:]
+	}
+	return v, true
+}
+func (h *rpcHost) onOpen(p openDocument) error {
+	if !isLocal(p.Path, p.Remote) || p.Text == nil || !h.memoryOK(p.Document, *p.Text) {
+		// Clear any old decoration for the same ID.
+		delete(h.docs, p.Document)
+		return h.note("winc/setDecorations", map[string]any{"document": p.Document, "revision": p.Revision, "items": []decoration{}})
+	}
+	d := &docState{path: filepath.Clean(p.Path), text: *p.Text, revision: p.Revision, valid: true}
+	h.docs[p.Document] = d
+	return h.decorations(p.Document, d)
+}
+func (h *rpcHost) onChange(p changedDocument) error {
+	d := h.docs[p.Document]
+	if d == nil || p.Revision < d.revision {
+		return nil
+	}
+	var text string
+	valid := false
+	if p.Text != nil {
+		text, valid = *p.Text, true
+	} else if d.valid && p.BaseRevision != nil && *p.BaseRevision == d.revision {
+		text, valid = applyChanges(d.text, p.Changes)
+	}
+	d.revision = p.Revision
+	d.valid = valid && h.memoryOK(p.Document, text)
+	if d.valid {
+		d.text = text
+	} else {
+		d.text = ""
+	}
+	return h.decorations(p.Document, d)
+}
+func (h *rpcHost) lookup(p clickParams) (*docState, choice, bool) {
+	d := h.docs[p.Document]
+	if d == nil || !d.valid || d.revision != p.Revision {
+		return nil, choice{}, false
+	}
+	c, ok := d.choices[p.ID]
+	if !ok || c.Entry.Line != p.Line || p.Item != "" {
+		return nil, choice{}, false
+	}
+	if _, err := taskFor(h.root, d.path, h.settings.ProjectID); err != nil {
+		return nil, choice{}, false
+	}
+	return d, c, true
+}
+func (h *rpcHost) launch(p clickParams, args string) error {
+	d, c, ok := h.lookup(p)
+	if !ok {
+		return h.notice("Dot sbt: stale Run marker or invalid sbt project; click the current marker again.")
+	}
+	if _, err := parseProgramArgs(args); err != nil {
+		return h.notice("Dot sbt: " + err.Error())
+	}
+	// Launch the same bundled native helper through Winc's terminal. It checks
+	// the selected main and saved source digest again AFTER Winc saves documents.
+	argv := []string{h.executable, "--mode=run", "--file", d.path, "--root", h.root, "--project=" + h.settings.ProjectID, "--entry=" + c.Entry.Class, "--line=" + strconv.Itoa(c.Entry.Line), "--source-sha256=" + sourceHash(d.text), "--args=" + args, "--utf8=" + strconv.FormatBool(h.settings.ForceUTF8)}
+	_, err := h.request("winc/openTerminal", map[string]any{"argv": argv, "cwd": map[string]string{"path": h.root}, "save": "all", "show": true, "title": "sbt: " + c.Entry.Class})
+	return err
+}
+func (h *rpcHost) onClick(p clickParams) error {
+	_, c, ok := h.lookup(p)
+	if !ok {
+		return h.notice("Dot sbt: stale Run marker or invalid project; click the current marker again.")
+	}
+	if c.WithArgs {
+		if len(h.pending) > 0 {
+			return nil
+		} // Winc can display one plugin input dialog at once.
+		id, e := h.request("winc/showInput", map[string]any{"title": "Run " + c.Entry.Class + " with arguments", "value": h.settings.ProgramArgs, "placeholder": "--xlen 64 --name \"My design\""})
+		if e == nil {
+			h.pending[id] = pendingInput{click: p, root: h.root, settings: h.settings}
+		}
+		return e
+	}
+	return h.launch(p, h.settings.ProgramArgs)
+}
+func (h *rpcHost) onResponse(e rpcEnvelope) error {
+	var id uint64
+	if json.Unmarshal(e.ID, &id) != nil {
+		return nil
+	}
+	p, ok := h.pending[id]
+	if ok {
+		delete(h.pending, id)
+		if len(e.Error) > 0 && string(e.Error) != "null" {
+			return nil
+		}
+		var result struct {
+			Value *string `json:"value"`
+		}
+		if json.Unmarshal(e.Result, &result) != nil || result.Value == nil {
+			return nil
+		}
+		if p.root != h.root || p.settings != h.settings {
+			return h.notice("Dot sbt: project/settings changed; click Run + Args again.")
+		}
+		return h.launch(p.click, *result.Value)
+	}
+	// Winc openTerminal errors are visible to the user; report a concise error
+	// rather than silently starting another command. Release acknowledgments
+	// are empty objects and need no further work.
+	if len(e.Error) > 0 && string(e.Error) != "null" {
+		var v struct {
+			Message string `json:"message"`
+		}
+		if json.Unmarshal(e.Error, &v) == nil && v.Message != "" {
+			return h.notice("Dot sbt: " + v.Message)
+		}
+	}
+	return nil
+}
+func (h *rpcHost) handle(e rpcEnvelope) error {
+	if e.JSONRPC != "2.0" {
+		return nil
+	}
+	if e.Method == "" {
+		return h.onResponse(e)
+	}
+	switch e.Method {
+	case "winc/initialize":
+		var p initParams
+		if json.Unmarshal(e.Params, &p) != nil {
+			return nil
+		}
+		h.settings = decodeSettings(p.Settings)
+		h.locale = p.Locale
+		return h.setWorkspace(p.Workspace)
+	case "winc/settingsChanged":
+		var p struct {
+			Settings json.RawMessage `json:"settings"`
+		}
+		if json.Unmarshal(e.Params, &p) != nil {
+			return nil
+		}
+		h.settings = decodeSettings(p.Settings)
+		return nil
+	case "winc/workspaceChanged":
+		var p place
+		if json.Unmarshal(e.Params, &p) != nil {
+			return nil
+		}
+		return h.setWorkspace(p)
+	case "winc/documentOpened":
+		var p openDocument
+		if json.Unmarshal(e.Params, &p) != nil {
+			return nil
+		}
+		return h.onOpen(p)
+	case "winc/documentChanged":
+		var p changedDocument
+		if json.Unmarshal(e.Params, &p) != nil {
+			return nil
+		}
+		return h.onChange(p)
+	case "winc/documentClosed":
+		var p struct {
+			Document uint64 `json:"document"`
+		}
+		if json.Unmarshal(e.Params, &p) == nil {
+			delete(h.docs, p.Document)
+		}
+		return nil
+	case "winc/decorationClicked":
+		var p clickParams
+		if json.Unmarshal(e.Params, &p) != nil {
+			return nil
+		}
+		return h.onClick(p)
+	case "winc/terminalExited":
+		var p struct {
+			ID uint64 `json:"id"`
+		}
+		if json.Unmarshal(e.Params, &p) != nil || p.ID == 0 {
+			return nil
+		}
+		// Release only after exit, so Winc retains the completed output tab.
+		_, err := h.request("winc/releaseTerminal", map[string]uint64{"id": p.ID})
+		return err
+	default:
+		if len(e.ID) > 0 {
+			return h.emit(map[string]any{"id": e.ID, "error": map[string]any{"code": -32601, "message": "Method not found"}})
+		}
+		return nil
+	}
+}
+func readFrame(r *bufio.Reader) ([]byte, error) {
+	size := -1
+	for count := 0; count < 32; count++ {
+		line, e := r.ReadString('\n')
+		if e != nil {
+			return nil, e
+		}
+		if len(line) > 8192 {
+			return nil, errors.New("RPC header too long")
+		}
+		line = strings.TrimRight(line, "\r\n")
+		if line == "" {
+			if size < 0 || size > maxFrame {
+				return nil, errors.New("invalid RPC frame length")
+			}
+			body := make([]byte, size)
+			_, e = io.ReadFull(r, body)
+			return body, e
+		}
+		key, value, ok := strings.Cut(line, ":")
+		if ok && strings.EqualFold(strings.TrimSpace(key), "Content-Length") {
+			if size != -1 {
+				return nil, errors.New("duplicate RPC length")
+			}
+			size, e = strconv.Atoi(strings.TrimSpace(value))
+			if e != nil {
+				return nil, e
+			}
+		}
+	}
+	return nil, errors.New("too many RPC headers")
+}
+func serveRPC(in io.Reader, out io.Writer) error {
+	exe, e := os.Executable()
+	if e != nil {
+		return e
+	}
+	host := newHost(out, exe)
+	r := bufio.NewReader(in)
+	for {
+		body, e := readFrame(r)
+		if e == io.EOF {
+			return nil
+		}
+		if e != nil {
+			return e
+		}
+		var m rpcEnvelope
+		if json.Unmarshal(body, &m) != nil {
+			continue
+		}
+		if e = host.handle(m); e != nil {
+			return e
+		}
+	}
+}

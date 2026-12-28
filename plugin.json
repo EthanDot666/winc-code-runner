@@ -1,0 +1,232 @@
+{
+  "$schema": "https://winc.si/schema/plugin.schema.json",
+  "manifestVersion": 1,
+  "type": "code",
+  "id": "dot.sbt-file-run",
+  "name": "%plugin.name%",
+  "description": "%plugin.description%",
+  "version": "0.2.0",
+  "winc": ">=0.4.0",
+  "license": "MIT",
+  "platforms": [
+    "windows",
+    "linux"
+  ],
+  "permissions": [
+    "process",
+    "file"
+  ],
+  "contributes": {
+    "settings": [
+      {
+        "key": "projectId",
+        "title": "sbt 子工程 ID / sbt subproject ID",
+        "type": "string",
+        "default": ""
+      },
+      {
+        "key": "terminalChoice",
+        "title": "使用终端选择 / Terminal chooser",
+        "type": "boolean",
+        "default": false,
+        "flag": [
+          "--terminal"
+        ]
+      },
+      {
+        "key": "programArgs",
+        "title": "默认程序参数 / Default program arguments",
+        "description": "默认追加到 runMain 主类名之后；例如 --xlen 64 --with-mul。支持双引号包裹含空格的参数。",
+        "type": "string",
+        "default": ""
+      },
+      {
+        "key": "forceUTF8",
+        "title": "Windows UTF-8 终端输出 / UTF-8 console",
+        "description": "仅此次运行期间将 Windows 控制台和 JVM 输出设为 UTF-8；不修改系统环境变量。",
+        "type": "boolean",
+        "default": true,
+        "flag": [
+          "--utf8=true"
+        ],
+        "offFlag": [
+          "--utf8=false"
+        ]
+      }
+    ],
+    "commands": [
+      {
+        "id": "run",
+        "title": "%command.run%",
+        "shell": false,
+        "command": {
+          "windows": "${plugin:dir}/bin/sbt-file-run.exe",
+          "linux": "${plugin:dir}/bin/sbt-file-run"
+        },
+        "args": [
+          "--file",
+          "${file:path}",
+          "--root",
+          "${project:root}",
+          "--project=${setting:projectId}",
+          "${setting:terminalChoice}",
+          "--args=${setting:programArgs}",
+          "${setting:forceUTF8}"
+        ],
+        "cwd": "${project:root}",
+        "in": "terminal",
+        "save": "all",
+        "when": {
+          "extensions": [
+            "scala"
+          ],
+          "projectFiles": [
+            "build.sbt"
+          ],
+          "remote": false
+        }
+      },
+      {
+        "id": "run-args",
+        "title": "%command.runArgs%",
+        "shell": false,
+        "command": {
+          "windows": "${plugin:dir}/bin/sbt-file-run.exe",
+          "linux": "${plugin:dir}/bin/sbt-file-run"
+        },
+        "args": [
+          "--file",
+          "${file:path}",
+          "--root",
+          "${project:root}",
+          "--project=${setting:projectId}",
+          "${setting:terminalChoice}",
+          "--args=${input:programArgsOnce}",
+          "${setting:forceUTF8}"
+        ],
+        "cwd": "${project:root}",
+        "in": "terminal",
+        "save": "all",
+        "when": {
+          "extensions": [
+            "scala"
+          ],
+          "projectFiles": [
+            "build.sbt"
+          ],
+          "remote": false
+        }
+      },
+      {
+        "id": "discover",
+        "title": "%command.discover%",
+        "command": {
+          "default": "sbt",
+          "windows": "sbt.bat"
+        },
+        "args": [
+          "show Compile / discoveredMainClasses"
+        ],
+        "shell": false,
+        "cwd": "${project:root}",
+        "in": "terminal",
+        "save": "all",
+        "when": {
+          "projectFiles": [
+            "build.sbt"
+          ],
+          "remote": false
+        }
+      }
+    ],
+    "buttons": [
+      {
+        "command": "run",
+        "where": "toolbar",
+        "title": "%button.run%",
+        "icon": "winc:run",
+        "when": {
+          "extensions": [
+            "scala"
+          ],
+          "projectFiles": [
+            "build.sbt"
+          ],
+          "remote": false
+        }
+      },
+      {
+        "command": "run-args",
+        "where": "toolbar",
+        "title": "%button.runArgs%",
+        "when": {
+          "extensions": [
+            "scala"
+          ],
+          "projectFiles": [
+            "build.sbt"
+          ],
+          "remote": false
+        }
+      }
+    ],
+    "menus": [
+      {
+        "command": "run",
+        "where": [
+          "editor",
+          "file",
+          "tab"
+        ],
+        "title": "%command.run%",
+        "when": {
+          "extensions": [
+            "scala"
+          ],
+          "projectFiles": [
+            "build.sbt"
+          ],
+          "remote": false
+        }
+      },
+      {
+        "command": "run-args",
+        "where": [
+          "editor",
+          "file",
+          "tab"
+        ],
+        "title": "%command.runArgs%",
+        "when": {
+          "extensions": [
+            "scala"
+          ],
+          "projectFiles": [
+            "build.sbt"
+          ],
+          "remote": false
+        }
+      }
+    ],
+    "inputs": [
+      {
+        "key": "programArgsOnce",
+        "title": "本次程序参数 / Program arguments",
+        "description": "只填写主程序参数，例如 --xlen 64 --with-mul；不用填写 sbt 或 runMain。含空格的值用双引号。",
+        "type": "text",
+        "default": "${setting:programArgs}",
+        "required": false,
+        "remember": false
+      }
+    ]
+  },
+  "main": {
+    "command": {
+      "windows": "\"${plugin:dir}/bin/sbt-file-run.exe\" --mode=rpc",
+      "linux": "\"${plugin:dir}/bin/sbt-file-run\" --mode=rpc"
+    },
+    "documentPatterns": [
+      "*.scala"
+    ]
+  }
+}
