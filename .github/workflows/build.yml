@@ -21,8 +21,10 @@ jobs:
         env:
           GO111MODULE: 'off'
         run: go test ./src && go vet ./src
-      - name: Rebuild and check all pinned binary archives
-        run: python3 scripts/package.py
+      - name: Rebuild candidate runtime archives
+        run: |
+          python3 scripts/package.py --write-pins
+          cp plugins/code-runner/plugin.json dist/registry/candidate-manifest.json
       - name: Inspect package layout and checksums
         run: python3 scripts/verify_packages.py dist/registry
       - name: Extract stable portable ZIP and verify real native runner
@@ -38,7 +40,9 @@ jobs:
           python3 tests/diagnostic_integration.py bin/winc-code-runner
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: verified-release-packages
+          name: candidate-release-packages
           path: dist/registry/
           if-no-files-found: error
           retention-days: 14
+      - name: Require exact checked-in binary metadata
+        run: git diff --exit-code -- plugins/code-runner/plugin.json
