@@ -4,7 +4,7 @@
 
 ## 安装 / Installation
 
-从 Release 下载 `winc-code-runner-0.17.0.zip`，在 Winc 设置 → 插件 → 从 ZIP 安装。支持 Windows x64 与 Linux x64；外部编译器、解释器和 sbt 由用户自行安装并在 PATH 可见。插件不会下载工具，也不会随文件打开自动执行源代码。
+从 Release 下载 `winc-code-runner-0.18.0.zip`，在 Winc 设置 → 插件 → 从 ZIP 安装。支持 Windows x64 与 Linux x64；外部编译器、解释器和 sbt 由用户自行安装并在 PATH 可见。插件不会下载工具，也不会随文件打开自动执行源代码。
 
 原插件 `dot.sbt-file-run` 的内部 ID **刻意保留**，可原位更新 0.2.0，原有 sbt 子项目、参数、终端选择、UTF-8 设置保持原 key；显示名改为 Winc Code Runner，仓库名为 winc-code-runner。关闭旧的额外 Scala 运行插件可避免工具栏重复。安装时 Winc 会要求进程和文件权限，因为实际执行用户选择的语言工具并保存/读取源文件；权限不等于沙箱，**只运行你信任的代码与自定义命令**。
 
@@ -137,6 +137,15 @@ tool 是一个可执行文件名或路径，不是 shell 命令。0.9.0 的 tool
 优先级为全局项目参数 → 工具 → 具体任务，Maven/Gradle wrapper 继承对应基础工具后再应用自身配置。未知字段或无效任务可在「探测本机工具」分项诊断，其他工具不受影响。Windows 原生 BAT/CMD 项目命令在终端启动前及 helper 内均严格检查参数，不在预览中执行 wrapper。检测到 wrapper 时明确标注执行项目自带脚本；仅选择你信任的项目和脚本。Windows npm/Gradle/Maven 批处理仅在明确定义的项目模板中使用受限引号规则，不接受 cmd 展开、控制或歧义元字符；从 0.10.1 起，Windows x64 CI 已原生验证真实 npm.cmd、受控 sbt.bat/Maven wrapper 和参数安全拒绝；后续还验证 Gradle/Cargo 受控 wrapper。并不代表实际 Maven/Gradle/Cargo 工程的完整构建。
 
 停止及重运行使用 Winc 0.4.0 的 process-owned terminal handle，通过 `winc/killTerminal` 请求停止，不遍历或杀死其他应用进程。完成后释放句柄、保留 Winc 已完成输出；会话结束后不持久化命令历史。
+
+## 低内存与资源保护（0.18.0）
+
+常驻 native helper 只保留用于 sbt 行标记的本地 Scala 快照；Verilog/SystemVerilog、其他非 Scala 文件打开/编辑时只识别必要的 RPC 元数据，不缓存源码或解析其语法。文件运行/选区仍可独立使用，明确执行时从实际保存文件或编辑器选区获取内容。
+
+- Scala 会话源缓存仍限制为 64 份、总计 16 MiB、单份 4 MiB。入口结果可在未变内容的设置/工作区刷新中重用；不再按 Run/Run + Args 分别缓存重复选择对象。会话还限制为 8,000 个入口及约 2 MiB 入口元数据；关闭文档释放对源和入口的持有。
+- 词法扫描直接使用源字符串切片（不复制整份 Rune 数组，也不为每行创建缩进表）；无需 Scala3 虚拟块时不再复制 token 列表。上限为 300,000 个原始 token、360,000 个规范化 token、128 层结构/插值/注释深度、2,000 个单文件入口。超过限制时拒绝整次入口识别，**不会显示部分可能错误的 Run 标记或执行不完整入口**。超限文件仍可通过明确的命名项目任务或直接 sbt 工具运行。
+- 连续编辑的单个增量批次限制 256 次变化、累计 64 MiB 处理量；遇到超限或丢失编辑器基线时先清除标记，取得完整新快照或关闭重开后再恢复。不强制 JVM/Go GC，不改系统设置；释放缓存引用不等于操作系统立即回收 working set/RSS。
+- 同机同负载资源测试使用可核验的正式 v0.17.0 作为基线，比较真实 Windows x64/Linux helper 的 OS working set/RSS、峰值、连续编辑和原生协议往返延迟。包含 1/4 MiB Scala/非 Scala 多文件、关闭重开及密集超限。仅测 native helper 进程，不是整个 Winc、OS DWM、sbt/JVM 的内存或性能保证。
 
 ## sbt 多子工程路径映射（0.17.0）
 

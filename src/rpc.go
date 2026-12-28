@@ -19,6 +19,10 @@ const maxSource = 4 * 1024 * 1024
 const maxFrame = 32 * 1024 * 1024
 const maxDocuments = 64
 const maxCached = 16 * 1024 * 1024
+const maxCachedEntries = 8000
+const maxCachedEntryBytes = 2 * 1024 * 1024
+const maxChangeWork = 64 * 1024 * 1024
+const maxChangesPerMessage = 256
 
 type rpcEnvelope struct {
 	JSONRPC string          `json:"jsonrpc"`
@@ -116,11 +120,17 @@ type choice struct {
 	Route    sbtRoute
 }
 type docState struct {
-	path     string
-	text     string
-	revision uint64
-	valid    bool
-	choices  map[string]choice
+	path      string
+	text      string
+	revision  uint64
+	valid     bool
+	entries   []Entry
+	parsed    bool
+	scanErr   error
+	digest    string
+	visible   bool
+	route     sbtRoute
+	routeHash string
 }
 type pendingInput struct {
 	click    clickParams
@@ -180,34 +190,78 @@ func (h *rpcHost) request(method string, params any) (uint64, error) {
 func (h *rpcHost) notice(message string) error {
 	return h.note("winc/notify", map[string]any{"level": "error", "message": message})
 }
+func markerID(id, rev uint64, index int, args bool, routeHash, digest string) string {
+	return fmt.Sprintf("%d:%d:%d:%t:%s:%s", id, rev, index, args, routeHash[:16], digest[:16])
+}
+func (d *docState) invalidateScan() {
+	d.entries = nil
+	d.parsed = false
+	d.scanErr = nil
+	d.digest = ""
+	d.visible = false
+	d.route = sbtRoute{}
+	d.routeHash = ""
+}
+func (h *rpcHost) parsedEntries(d *docState) ([]Entry, error) {
+	if d.parsed {
+		return d.entries, d.scanErr
+	}
+	d.parsed = true
+	entries, e := scanEntries(d.text)
+	if e != nil {
+		d.scanErr = e
+		return nil, e
+	}
+	count, bytes := len(entries), 0
+	for _, v := range entries {
+		bytes += len(v.Class) + 32
+	}
+	for _, other := range h.docs {
+		if other == d {
+			continue
+		}
+		count += len(other.entries)
+		for _, v := range other.entries {
+			bytes += len(v.Class) + 32
+		}
+	}
+	if count > maxCachedEntries || bytes > maxCachedEntryBytes {
+		d.scanErr = errors.New("Scala session entry cache budget exceeded; close/reopen a document")
+		return nil, d.scanErr
+	}
+	d.entries = entries
+	if len(entries) > 0 {
+		d.digest = sourceHash(d.text)
+	}
+	return entries, nil
+}
 func (h *rpcHost) decorations(id uint64, d *docState) error {
-	d.choices = map[string]choice{}
+	d.visible = false
+	d.route = sbtRoute{}
+	d.routeHash = ""
 	items := []decoration{}
-	if d.valid && len(d.text) <= maxSource {
-		if h.isSbt(d.path) {
-			if route, err := h.settings.sbtRoute(h.root, d.path); err == nil {
-				entries := entriesFor(d.text)
-				// Cap the number while maintaining deterministic, unique revision-bound IDs.
-				if len(entries) > 2000 {
-					entries = entries[:2000]
-				}
-				perLine := map[int]int{}
-				for _, e := range entries {
-					perLine[e.Line]++
-				}
-				routeHash := sourceHash(route.Root + "\x00" + route.ProjectID + "\x00" + route.Scope + "\x00" + route.Reason)
-				for i, e := range entries {
-					for _, a := range []bool{false, true} {
+	if d.valid && len(d.text) <= maxSource && h.isSbt(d.path) {
+		if route, e := h.settings.sbtRoute(h.root, d.path); e == nil {
+			entries, e := h.parsedEntries(d)
+			if e == nil && len(entries) > 0 {
+				d.visible = true
+				d.route = route
+				d.routeHash = sourceHash(route.Root + "\x00" + route.ProjectID + "\x00" + route.Scope + "\x00" + route.Reason)
+				items = make([]decoration, 0, len(entries)*2)
+				// Entries are already source ordered, so neighboring entries
+				// suffice for the same-line label without a separate map.
+				for i, entry := range entries {
+					multi := i > 0 && entries[i-1].Line == entry.Line || i+1 < len(entries) && entries[i+1].Line == entry.Line
+					for _, args := range []bool{false, true} {
 						label, icon := "Run", "winc:run"
-						if a {
+						if args {
 							label, icon = "Run + Args", ""
 						}
-						if perLine[e.Line] > 1 {
-							label += " " + e.Class
+						if multi {
+							label += " " + entry.Class
 						}
-						key := fmt.Sprintf("%d:%d:%d:%t:%s", id, d.revision, i, a, routeHash[:16])
-						d.choices[key] = choice{Entry: e, WithArgs: a, Route: route}
-						items = append(items, decoration{Line: e.Line, Text: label, Icon: icon, ID: key, Tooltip: label + " " + e.Class + " (sbt " + sbtProjectLabel(route.ProjectID) + " / " + route.Scope + ")", Color: "accent"})
+						key := markerID(id, d.revision, i, args, d.routeHash, d.digest)
+						items = append(items, decoration{Line: entry.Line, Text: label, Icon: icon, ID: key, Tooltip: label + " " + entry.Class + " (sbt " + sbtProjectLabel(route.ProjectID) + " / " + route.Scope + ")", Color: "accent"})
 					}
 				}
 			}
@@ -283,8 +337,16 @@ func byteOffset(text string, p point) (int, bool) {
 	return off, off <= end
 }
 func applyChanges(old string, changes []textChange) (string, bool) {
+	if len(changes) > maxChangesPerMessage {
+		return "", false
+	}
 	v := old
+	work := 0
 	for _, c := range changes {
+		work += len(v) + len(c.Text)
+		if work > maxChangeWork {
+			return "", false
+		}
 		a, ok := byteOffset(v, c.Start)
 		if !ok {
 			return "", false
@@ -297,13 +359,27 @@ func applyChanges(old string, changes []textChange) (string, bool) {
 	}
 	return v, true
 }
+func localScalaDocument(path string, remote json.RawMessage) bool {
+	return isLocal(path, remote) && fileExt(path) == "scala"
+}
+func (h *rpcHost) clearDocument(id, revision uint64) error {
+	delete(h.docs, id)
+	return h.note("winc/setDecorations", map[string]any{"document": id, "revision": revision, "items": []decoration{}})
+}
 func (h *rpcHost) onOpen(p openDocument) error {
-	if !isLocal(p.Path, p.Remote) || p.Text == nil || !h.memoryOK(p.Document, *p.Text) {
-		// Clear any old decoration for the same ID.
-		delete(h.docs, p.Document)
-		return h.note("winc/setDecorations", map[string]any{"document": p.Document, "revision": p.Revision, "items": []decoration{}})
+	if !localScalaDocument(p.Path, p.Remote) {
+		return h.clearDocument(p.Document, p.Revision)
 	}
-	d := &docState{path: filepath.Clean(p.Path), text: *p.Text, revision: p.Revision, valid: true}
+	if len(h.docs) >= maxDocuments && h.docs[p.Document] == nil {
+		return h.clearDocument(p.Document, p.Revision)
+	}
+	// Retain bounded Scala metadata if the snapshot was too large; a
+	// subsequent full snapshot can recover without reconstructing edits.
+	d := &docState{path: filepath.Clean(p.Path), revision: p.Revision}
+	if p.Text != nil && h.memoryOK(p.Document, *p.Text) {
+		d.text = *p.Text
+		d.valid = true
+	}
 	h.docs[p.Document] = d
 	return h.decorations(p.Document, d)
 }
@@ -320,8 +396,12 @@ func (h *rpcHost) onChange(p changedDocument) error {
 		text, valid = applyChanges(d.text, p.Changes)
 	}
 	d.revision = p.Revision
-	d.valid = valid && h.memoryOK(p.Document, text)
-	if d.valid {
+	valid = valid && h.memoryOK(p.Document, text)
+	if !valid || !d.valid || text != d.text {
+		d.invalidateScan()
+	}
+	d.valid = valid
+	if valid {
 		d.text = text
 	} else {
 		d.text = ""
@@ -330,20 +410,32 @@ func (h *rpcHost) onChange(p changedDocument) error {
 }
 func (h *rpcHost) lookup(p clickParams) (*docState, choice, bool) {
 	d := h.docs[p.Document]
-	if d == nil || !d.valid || d.revision != p.Revision {
+	if d == nil || !d.valid || !d.visible || d.revision != p.Revision || p.Item != "" || len(p.ID) > 160 {
 		return nil, choice{}, false
 	}
-	c, ok := d.choices[p.ID]
-	if !ok || c.Entry.Line != p.Line || p.Item != "" {
+	parts := strings.Split(p.ID, ":")
+	if len(parts) != 6 {
+		return nil, choice{}, false
+	}
+	index, e := strconv.Atoi(parts[2])
+	if e != nil || index < 0 || index >= len(d.entries) {
+		return nil, choice{}, false
+	}
+	args, e := strconv.ParseBool(parts[3])
+	if e != nil {
+		return nil, choice{}, false
+	}
+	entry := d.entries[index]
+	if entry.Line != p.Line || p.ID != markerID(p.Document, p.Revision, index, args, d.routeHash, d.digest) {
 		return nil, choice{}, false
 	}
 	if !h.isSbt(d.path) {
 		return nil, choice{}, false
 	}
-	if route, err := h.settings.sbtRoute(h.root, d.path); err != nil || route != c.Route {
+	if route, e := h.settings.sbtRoute(h.root, d.path); e != nil || route != d.route {
 		return nil, choice{}, false
 	}
-	return d, c, true
+	return d, choice{Entry: entry, WithArgs: args, Route: d.route}, true
 }
 func (h *rpcHost) launch(p clickParams, args string) error {
 	d, c, ok := h.lookup(p)
@@ -356,7 +448,7 @@ func (h *rpcHost) launch(p clickParams, args string) error {
 	// Launch the same bundled native helper through Winc's terminal. It checks
 	// the selected main and saved source digest again AFTER Winc saves documents.
 	root := c.Route.Root
-	argv := []string{h.executable, "--mode=run", "--file", d.path, "--root", root, "--project=" + c.Route.ProjectID, "--scope=" + c.Route.Scope, "--entry=" + c.Entry.Class, "--line=" + strconv.Itoa(c.Entry.Line), "--source-sha256=" + sourceHash(d.text), "--args=" + args, "--utf8=" + strconv.FormatBool(h.settings.ForceUTF8)}
+	argv := []string{h.executable, "--mode=run", "--file", d.path, "--root", root, "--project=" + c.Route.ProjectID, "--scope=" + c.Route.Scope, "--entry=" + c.Entry.Class, "--line=" + strconv.Itoa(c.Entry.Line), "--source-sha256=" + d.digest, "--args=" + args, "--utf8=" + strconv.FormatBool(h.settings.ForceUTF8)}
 	return h.openRun(argv, root, "sbt: "+c.Entry.Class, "all")
 }
 func (h *rpcHost) onClick(p clickParams) error {
@@ -557,6 +649,53 @@ func readFrame(r *bufio.Reader) ([]byte, error) {
 	}
 	return nil, errors.New("too many RPC headers")
 }
+
+type documentEnvelopeMeta struct {
+	JSONRPC string `json:"jsonrpc"`
+	Method  string `json:"method"`
+	Params  struct {
+		Document uint64          `json:"document"`
+		Revision uint64          `json:"revision"`
+		Path     string          `json:"path"`
+		Remote   json.RawMessage `json:"remote"`
+	} `json:"params"`
+}
+
+func (h *rpcHost) documentFrame(body []byte) (bool, error) {
+	var meta documentEnvelopeMeta
+	if json.Unmarshal(body, &meta) != nil || meta.JSONRPC != "2.0" {
+		return false, nil
+	}
+	p := meta.Params
+	switch meta.Method {
+	case "winc/documentOpened":
+		if !localScalaDocument(p.Path, p.Remote) {
+			return true, h.clearDocument(p.Document, p.Revision)
+		}
+		if len(h.docs) >= maxDocuments && h.docs[p.Document] == nil {
+			return true, h.clearDocument(p.Document, p.Revision)
+		}
+		var msg struct {
+			Params openDocument `json:"params"`
+		}
+		if json.Unmarshal(body, &msg) != nil {
+			return true, nil
+		}
+		return true, h.onOpen(msg.Params)
+	case "winc/documentChanged":
+		if d := h.docs[p.Document]; d == nil || p.Revision < d.revision {
+			return true, nil
+		}
+		var msg struct {
+			Params changedDocument `json:"params"`
+		}
+		if json.Unmarshal(body, &msg) != nil {
+			return true, nil
+		}
+		return true, h.onChange(msg.Params)
+	}
+	return false, nil
+}
 func serveRPC(in io.Reader, out io.Writer) error {
 	exe, e := os.Executable()
 	if e != nil {
@@ -571,6 +710,12 @@ func serveRPC(in io.Reader, out io.Writer) error {
 		}
 		if e != nil {
 			return e
+		}
+		if handled, e := host.documentFrame(body); handled {
+			if e != nil {
+				return e
+			}
+			continue
 		}
 		var m rpcEnvelope
 		if json.Unmarshal(body, &m) != nil {

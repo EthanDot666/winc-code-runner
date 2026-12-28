@@ -1,9 +1,11 @@
 package main
 
 import (
+	"errors"
 	"sort"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 type Tok struct {
@@ -19,102 +21,155 @@ type Entry struct {
 func identStart(r rune) bool { return unicode.IsLetter(r) || r == '_' || r == '$' }
 func identPart(r rune) bool  { return identStart(r) || unicode.IsDigit(r) }
 
-// Tokenize structure without interpreting code in comments, multiline strings, string literals, or backticks.
-func lex(s string) []Tok {
-	r := []rune(strings.TrimPrefix(s, "\ufeff"))
-	indents := lineIndents(r)
-	ts := []Tok{}
-	line := 1
-	emit := func(text string, ln int) { ts = append(ts, Tok{text, ln, indents[ln-1]}) }
-	for i := 0; i < len(r); {
-		c := r[i]
+// Resource limits are per scan, independent of document-cache limits. Never
+// return a partial runnable-entry set after exhausting any budget.
+const maxScanTokens = 300000
+const maxNormalizedTokens = 360000
+const maxScanDepth = 128
+const maxScanEntries = 2000
+const maxTokenBytes = 4096
+const maxClassBytes = 1024
+
+var errScanBudget = errors.New("Scala source exceeds lightweight entry scan budget; no Run markers or partial entries produced")
+
+// Tokenize using byte slices of the existing source, not a whole-file rune
+// copy or per-token strings. Track only current physical line indentation.
+func lex(s string) ([]Tok, error) {
+	s = strings.TrimPrefix(s, "\ufeff")
+	ts := make([]Tok, 0, 256)
+	line, indent := 1, leadingIndent(s, 0)
+	advance := func(start, end int) {
+		for j := start; j < end; j++ {
+			if s[j] == '\n' {
+				line++
+				indent = leadingIndent(s, j+1)
+			}
+		}
+	}
+	emit := func(text string, ln, ind int) bool {
+		if len(ts) >= maxScanTokens || len(text) > maxTokenBytes {
+			return false
+		}
+		ts = append(ts, Tok{text, ln, ind})
+		return true
+	}
+	for i := 0; i < len(s); {
+		c, n := utf8.DecodeRuneInString(s[i:])
 		if c == '\n' {
 			line++
 			i++
+			indent = leadingIndent(s, i)
 			continue
 		}
 		if unicode.IsSpace(c) {
-			i++
+			i += n
 			continue
 		}
-		if c == '/' && i+1 < len(r) && r[i+1] == '/' {
-			for i < len(r) && r[i] != '\n' {
+		if c == '/' && i+1 < len(s) && s[i+1] == '/' {
+			for i < len(s) && s[i] != '\n' {
 				i++
 			}
 			continue
 		}
-		if c == '/' && i+1 < len(r) && r[i+1] == '*' {
+		if c == '/' && i+1 < len(s) && s[i+1] == '*' {
+			begin := i
 			i += 2
 			depth := 1
-			for i < len(r) && depth > 0 {
-				if r[i] == '\n' {
-					line++
-				}
-				if i+1 < len(r) && r[i] == '/' && r[i+1] == '*' {
+			for i < len(s) && depth > 0 {
+				if i+1 < len(s) && s[i] == '/' && s[i+1] == '*' {
 					depth++
+					if depth > maxScanDepth {
+						return nil, errScanBudget
+					}
 					i += 2
-				} else if i+1 < len(r) && r[i] == '*' && r[i+1] == '/' {
+					continue
+				}
+				if i+1 < len(s) && s[i] == '*' && s[i+1] == '/' {
 					depth--
 					i += 2
-				} else {
-					i++
+					continue
 				}
+				i++
 			}
+			advance(begin, i)
 			continue
 		}
 		if c == '"' {
-			start, ln := i, line
-			i = skipScalaString(r, i, 0)
-			for _, v := range r[start:i] {
-				if v == '\n' {
-					line++
-				}
+			begin, ln, ind := i, line, indent
+			next, ok := skipScalaString(s, i, 0)
+			if !ok {
+				return nil, errScanBudget
 			}
-			emit("<literal>", ln)
+			i = next
+			advance(begin, i)
+			if !emit("<literal>", ln, ind) {
+				return nil, errScanBudget
+			}
 			continue
 		}
-		if c == '\'' { // A char literal, or Scala 2 symbol literal. Do not swallow the rest of the source.
+		if c == '\'' {
 			j := i + 1
-			if j < len(r) && r[j] == '\\' {
-				j += 2
-			} else {
+			if j < len(s) && s[j] == '\\' {
 				j++
+				if j < len(s) {
+					_, sz := utf8.DecodeRuneInString(s[j:])
+					j += sz
+				}
+			} else if j < len(s) {
+				_, sz := utf8.DecodeRuneInString(s[j:])
+				j += sz
 			}
-			if j < len(r) && r[j] == '\'' {
+			if j < len(s) && s[j] == '\'' {
 				i = j + 1
-				emit("<literal>", line)
+				if !emit("<literal>", line, indent) {
+					return nil, errScanBudget
+				}
 				continue
 			}
 			i++
-			for i < len(r) && identPart(r[i]) {
-				i++
+			for i < len(s) {
+				v, sz := utf8.DecodeRuneInString(s[i:])
+				if !identPart(v) {
+					break
+				}
+				i += sz
 			}
 			continue
 		}
 		if c == '`' {
 			i++
-			for i < len(r) && r[i] != '`' && r[i] != '\n' {
+			for i < len(s) && s[i] != '`' && s[i] != '\n' {
 				i++
 			}
-			if i < len(r) && r[i] == '`' {
+			if i < len(s) && s[i] == '`' {
 				i++
 			}
-			emit("<backtick>", line)
+			if !emit("<backtick>", line, indent) {
+				return nil, errScanBudget
+			}
 			continue
 		}
 		if identStart(c) {
-			j := i + 1
-			for j < len(r) && identPart(r[j]) {
-				j++
+			j := i + n
+			for j < len(s) {
+				v, sz := utf8.DecodeRuneInString(s[j:])
+				if !identPart(v) {
+					break
+				}
+				j += sz
 			}
-			emit(string(r[i:j]), line)
+			if !emit(s[i:j], line, indent) {
+				return nil, errScanBudget
+			}
 			i = j
 			continue
 		}
-		emit(string(c), line)
-		i++
+		if !emit(s[i:i+n], line, indent) {
+			return nil, errScanBudget
+		}
+		i += n
 	}
-	return ts
+	return ts, nil
 }
 func at(t []Tok, i int) string {
 	if i < 0 || i >= len(t) {
@@ -123,12 +178,17 @@ func at(t []Tok, i int) string {
 	return t[i].text
 }
 func identifier(s string) bool {
-	a := []rune(s)
-	if len(a) == 0 || !identStart(a[0]) {
+	if s == "" {
 		return false
 	}
-	for _, c := range a[1:] {
-		if !identPart(c) {
+	first := true
+	for _, c := range s {
+		if first {
+			if !identStart(c) {
+				return false
+			}
+			first = false
+		} else if !identPart(c) {
 			return false
 		}
 	}
@@ -139,10 +199,17 @@ func pathAt(t []Tok, i int) (string, int) {
 		return "", i
 	}
 	parts := []string{at(t, i)}
+	bytes := len(parts[0])
 	i++
 	for at(t, i) == "." && identifier(at(t, i+1)) {
-		parts = append(parts, at(t, i+1))
+		bytes += 1 + len(at(t, i+1))
+		if bytes <= maxClassBytes {
+			parts = append(parts, at(t, i+1))
+		}
 		i += 2
+	}
+	if bytes > maxClassBytes {
+		return "", i
 	}
 	return strings.Join(parts, "."), i
 }
@@ -237,7 +304,10 @@ func directMain(t []Tok, start, end int) bool {
 	}
 	return false
 }
-func parseScope(t []Tok, start, end int, pkg string, out *[]Entry) {
+func parseScope(t []Tok, start, end int, pkg string, out *[]Entry, depth int) bool {
+	if depth > maxScanDepth || len(pkg) > maxClassBytes {
+		return false
+	}
 	for i := start; i < end; {
 		switch at(t, i) {
 		case "package":
@@ -253,26 +323,37 @@ func parseScope(t []Tok, start, end int, pkg string, out *[]Entry) {
 			}
 			name, j := pathAt(t, i+1)
 			if name == "" {
+				if j > i+1 {
+					return false
+				}
 				i++
 				continue
 			}
 			if at(t, j) == "{" {
 				k := closeAt(t, j, "{", "}")
 				if k >= end {
-					return
+					return true
 				}
-				parseScope(t, j+1, k, joinPath(pkg, name), out)
+				if !parseScope(t, j+1, k, joinPath(pkg, name), out, depth+1) {
+					return false
+				}
 				i = k + 1
 				continue
 			}
 			if at(t, j) == ":" {
-				return
+				return true
 			}
 			pkg = joinPath(pkg, name)
+			if len(pkg) > maxClassBytes {
+				return false
+			}
 			i = j
 			continue
 		case "@":
 			if e, next, ok := annotationMain(t, i, end, pkg); ok {
+				if len(*out) >= maxScanEntries || len(e.Class) > maxClassBytes {
+					return false
+				}
 				*out = append(*out, e)
 				i = next
 				continue
@@ -321,7 +402,7 @@ func parseScope(t []Tok, start, end int, pkg string, out *[]Entry) {
 			if body >= 0 {
 				k := closeAt(t, body, "{", "}")
 				if k >= end {
-					return
+					return true
 				}
 				runnable = runnable || directMain(t, body+1, k)
 				next = k + 1
@@ -329,6 +410,9 @@ func parseScope(t []Tok, start, end int, pkg string, out *[]Entry) {
 				runnable = false
 			}
 			if runnable && !isPrivate {
+				if len(*out) >= maxScanEntries || len(pkg)+len(name) > maxClassBytes {
+					return false
+				}
 				*out = append(*out, Entry{t[i].line, joinPath(pkg, name)})
 			}
 			if next <= i {
@@ -342,11 +426,24 @@ func parseScope(t []Tok, start, end int, pkg string, out *[]Entry) {
 		}
 		i++
 	}
+	return true
 }
-func discover(s string) []Entry {
-	t := indentationTokens(lex(s))
+func discoverChecked(s string) ([]Entry, error) {
+	if len(s) > maxSource {
+		return nil, errScanBudget
+	}
+	raw, e := lex(s)
+	if e != nil {
+		return nil, e
+	}
+	t, e := indentationTokens(raw)
+	if e != nil {
+		return nil, e
+	}
 	out := []Entry{}
-	parseScope(t, 0, len(t), "", &out)
+	if !parseScope(t, 0, len(t), "", &out, 0) {
+		return nil, errScanBudget
+	}
 	counts := map[string]int{}
 	for _, v := range out {
 		counts[v.Class]++
@@ -358,5 +455,12 @@ func discover(s string) []Entry {
 		}
 	}
 	sort.SliceStable(unique, func(i, j int) bool { return unique[i].Line < unique[j].Line })
-	return unique
+	return unique, nil
+}
+func discover(s string) []Entry {
+	out, e := discoverChecked(s)
+	if e != nil {
+		return []Entry{}
+	}
+	return out
 }

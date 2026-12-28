@@ -1,114 +1,124 @@
 package main
 
-import "strings"
+import (
+	"strings"
+	"unicode/utf8"
+)
 
-// Leading whitespace is used only to infer Scala 3 indentation boundaries;
-// tabs are counted consistently, never interpreted as source columns.
-func lineIndents(r []rune) []int {
-	out := []int{}
-	for i := 0; ; {
-		n := 0
-		for i < len(r) && (r[i] == ' ' || r[i] == '\t') {
-			n++
-			i++
-		}
-		out = append(out, n)
-		for i < len(r) && r[i] != '\n' {
-			i++
-		}
-		if i >= len(r) {
-			break
-		}
+// Track indentation on demand instead of allocating an index for every
+// newline (a 4 MiB blank file otherwise creates millions of integer entries).
+func leadingIndent(s string, i int) int {
+	n := 0
+	for i < len(s) && (s[i] == ' ' || s[i] == '\t') {
+		n++
 		i++
 	}
-	return out
+	return n
 }
 
-// Interpolation expressions can contain quotes and braces. Skip the entire
-// string (including interpolation, nested literals and comments) so a fake
-// @main/object inside a string cannot become a runnable marker.
-func skipScalaString(r []rune, i, depth int) int {
-	if depth >= 128 {
-		return len(r)
+// Ignore whole interpolated strings, nested literals and comments. Explicitly
+// propagate lexical depth overflow rather than pretending the rest was empty.
+func skipScalaString(s string, i, depth int) (int, bool) {
+	if depth >= maxScanDepth {
+		return len(s), false
 	}
-	interpolated := i > 0 && identPart(r[i-1])
-	triple := i+2 < len(r) && r[i+1] == '"' && r[i+2] == '"'
+	interpolated := false
+	if i > 0 {
+		r, _ := utf8.DecodeLastRuneInString(s[:i])
+		interpolated = identPart(r)
+	}
+	triple := i+2 < len(s) && s[i+1] == '"' && s[i+2] == '"'
 	if triple {
 		i += 3
 	} else {
 		i++
 	}
-	for i < len(r) {
-		if triple && i+2 < len(r) && r[i] == '"' && r[i+1] == '"' && r[i+2] == '"' {
-			return i + 3
+	for i < len(s) {
+		if triple && i+2 < len(s) && s[i] == '"' && s[i+1] == '"' && s[i+2] == '"' {
+			return i + 3, true
 		}
-		if !triple && r[i] == '"' {
-			return i + 1
+		if !triple && s[i] == '"' {
+			return i + 1, true
 		}
-		if !triple && r[i] == '\\' && i+1 < len(r) {
+		if !triple && s[i] == '\\' && i+1 < len(s) {
 			i += 2
 			continue
 		}
-		if interpolated && r[i] == '$' && i+1 < len(r) {
-			if r[i+1] == '$' {
+		if interpolated && s[i] == '$' && i+1 < len(s) {
+			if s[i+1] == '$' {
 				i += 2
 				continue
 			}
-			if r[i+1] == '{' {
-				i = skipScalaInterpolation(r, i+2, depth+1)
+			if s[i+1] == '{' {
+				next, ok := skipScalaInterpolation(s, i+2, depth+1)
+				if !ok {
+					return next, false
+				}
+				i = next
 				continue
 			}
 		}
 		i++
 	}
-	return i
+	return i, true
 }
-func skipScalaInterpolation(r []rune, i, depth int) int {
-	if depth >= 128 {
-		return len(r)
+func skipScalaInterpolation(s string, i, depth int) (int, bool) {
+	if depth >= maxScanDepth {
+		return len(s), false
 	}
 	braces := 1
-	for i < len(r) {
-		if r[i] == '"' {
-			i = skipScalaString(r, i, depth+1)
+	for i < len(s) {
+		if s[i] == '"' {
+			next, ok := skipScalaString(s, i, depth+1)
+			if !ok {
+				return next, false
+			}
+			i = next
 			continue
 		}
-		if r[i] == '\'' && i+2 < len(r) {
-			j := i + 2
-			if r[i+1] == '\\' {
+		if s[i] == '\'' && i+2 < len(s) {
+			j := i + 1
+			if s[j] == '\\' {
 				j++
 			}
-			if j < len(r) && r[j] == '\'' {
+			if j < len(s) {
+				_, sz := utf8.DecodeRuneInString(s[j:])
+				j += sz
+			}
+			if j < len(s) && s[j] == '\'' {
 				i = j + 1
 				continue
 			}
 		}
-		if r[i] == '`' {
+		if s[i] == '`' {
 			i++
-			for i < len(r) && r[i] != '`' && r[i] != '\n' {
+			for i < len(s) && s[i] != '`' && s[i] != '\n' {
 				i++
 			}
-			if i < len(r) && r[i] == '`' {
-				i++
-			}
-			continue
-		}
-		if i+1 < len(r) && r[i] == '/' && r[i+1] == '/' {
-			for i < len(r) && r[i] != '\n' {
+			if i < len(s) && s[i] == '`' {
 				i++
 			}
 			continue
 		}
-		if i+1 < len(r) && r[i] == '/' && r[i+1] == '*' {
+		if i+1 < len(s) && s[i] == '/' && s[i+1] == '/' {
+			for i < len(s) && s[i] != '\n' {
+				i++
+			}
+			continue
+		}
+		if i+1 < len(s) && s[i] == '/' && s[i+1] == '*' {
 			i += 2
 			n := 1
-			for i < len(r) && n > 0 {
-				if i+1 < len(r) && r[i] == '/' && r[i+1] == '*' {
+			for i < len(s) && n > 0 {
+				if i+1 < len(s) && s[i] == '/' && s[i+1] == '*' {
 					n++
+					if depth+n >= maxScanDepth {
+						return len(s), false
+					}
 					i += 2
 					continue
 				}
-				if i+1 < len(r) && r[i] == '*' && r[i+1] == '/' {
+				if i+1 < len(s) && s[i] == '*' && s[i+1] == '/' {
 					n--
 					i += 2
 					continue
@@ -117,18 +127,21 @@ func skipScalaInterpolation(r []rune, i, depth int) int {
 			}
 			continue
 		}
-		if r[i] == '{' {
+		if s[i] == '{' {
 			braces++
+			if depth+braces >= maxScanDepth {
+				return len(s), false
+			}
 		}
-		if r[i] == '}' {
+		if s[i] == '}' {
 			braces--
 			if braces == 0 {
-				return i + 1
+				return i + 1, true
 			}
 		}
 		i++
 	}
-	return i
+	return i, true
 }
 func matchingClose(open string) string {
 	switch open {
@@ -150,11 +163,17 @@ type indentFrame struct {
 // Convert only clear Scala 3 block introducers to virtual braces. Keep real
 // braces and parenthesized multiline signatures untouched. Virtual frames
 // close on dedent or closure of the real enclosing brace.
-func indentationTokens(t []Tok) []Tok {
+func indentationTokens(t []Tok) ([]Tok, error) {
 	if len(t) == 0 {
-		return t
+		return t, nil
 	}
-	out := make([]Tok, 0, len(t)+16)
+	var out []Tok
+	ensure := func(i int) {
+		if out == nil {
+			out = make([]Tok, 0, len(t)+16)
+			out = append(out, t[:i]...)
+		}
+	}
 	stack := []indentFrame{}
 	braceDepth, parenDepth, bracketDepth := 0, 0, 0
 	closeFrame := func(v Tok) { out = append(out, Tok{"}", v.line, v.indent}); stack = stack[:len(stack)-1] }
@@ -171,6 +190,7 @@ func indentationTokens(t []Tok) []Tok {
 			if invalidIndent {
 				// Intermediate dedent from a Scala 3 template is not
 				// a valid sibling scope. Hide its malformed region.
+				ensure(i)
 				out = append(out, Tok{"{", v.line, v.indent})
 				stack = append(stack, indentFrame{v.indent, braceDepth, v.indent, false})
 			}
@@ -181,25 +201,30 @@ func indentationTokens(t []Tok) []Tok {
 					// A type annotation or colon-call is not a template header.
 					// Keep its colon so a multiline non-Unit return type cannot
 					// look like a Scala 2 procedure body.
+					ensure(i)
 					isTemplate := templateColon(t, i-1)
 					if isTemplate && len(out) > 0 && out[len(out)-1].text == ":" {
 						out[len(out)-1].text = "{"
 					} else {
+						ensure(i)
 						out = append(out, Tok{"{", prev.line, prev.indent})
 					}
 					stack = append(stack, indentFrame{v.indent, braceDepth, prev.indent, isTemplate})
 				case "=", "then", "do", "match", "try", "else", "catch", "finally", "yield", "with", "if", "for", "while":
+					ensure(i)
 					out = append(out, Tok{"{", prev.line, prev.indent})
 					stack = append(stack, indentFrame{v.indent, braceDepth, prev.indent, false})
 				case ")":
 					// Scala 3 extension groups may introduce an indented
 					// method body without a colon after the parameter clause.
 					if extensionHeader(t, i-1) {
+						ensure(i)
 						out = append(out, Tok{"{", prev.line, prev.indent})
 						stack = append(stack, indentFrame{v.indent, braceDepth, prev.indent, false})
 					}
 				case ">":
 					if i > 1 && t[i-2].text == "=" {
+						ensure(i)
 						out = append(out, Tok{"{", prev.line, prev.indent})
 						stack = append(stack, indentFrame{v.indent, braceDepth, prev.indent, false})
 					}
@@ -211,7 +236,12 @@ func indentationTokens(t []Tok) []Tok {
 				closeFrame(v)
 			}
 		}
-		out = append(out, v)
+		if out != nil {
+			out = append(out, v)
+			if len(out) > maxNormalizedTokens {
+				return nil, errScanBudget
+			}
+		}
 		switch v.text {
 		case "{":
 			braceDepth++
@@ -232,12 +262,21 @@ func indentationTokens(t []Tok) []Tok {
 				bracketDepth--
 			}
 		}
+		if braceDepth+parenDepth+bracketDepth+len(stack) > maxScanDepth {
+			return nil, errScanBudget
+		}
 	}
 	// A real brace left unclosed must not borrow a virtual closer.
 	for len(stack) > 0 && stack[len(stack)-1].braceDepth == braceDepth {
 		closeFrame(t[len(t)-1])
 	}
-	return out
+	if out == nil {
+		return t, nil
+	}
+	if len(out) > maxNormalizedTokens {
+		return nil, errScanBudget
+	}
+	return out, nil
 }
 func extensionHeader(t []Tok, i int) bool {
 	line := t[i].line

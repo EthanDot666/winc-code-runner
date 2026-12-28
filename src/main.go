@@ -64,44 +64,79 @@ func verifySourceScope(root, file string) error {
 	return nil
 }
 func readSource(file string) (string, error) {
-	info, err := os.Stat(file)
-	if err != nil {
-		return "", err
+	f, e := os.Open(file)
+	if e != nil {
+		return "", e
 	}
-	if !info.Mode().IsRegular() || info.Size() > 4*1024*1024 {
+	defer f.Close()
+	info, e := f.Stat()
+	if e != nil {
+		return "", e
+	}
+	if !info.Mode().IsRegular() || info.Size() > maxSource {
 		return "", errors.New("expected a regular Scala source under 4 MiB")
 	}
-	b, err := os.ReadFile(file)
-	if err != nil {
-		return "", err
+	b, e := io.ReadAll(io.LimitReader(f, maxSource+1))
+	if e != nil {
+		return "", e
+	}
+	if len(b) > maxSource {
+		return "", errScanBudget
 	}
 	return string(b), nil
 }
 func sourceHash(text string) string {
-	text = strings.TrimPrefix(strings.ReplaceAll(text, "\r\n", "\n"), "\ufeff")
-	return fmt.Sprintf("%x", sha256.Sum256([]byte(text)))
-}
-func entriesFor(text string) []Entry {
-	out := []Entry{}
-	for _, e := range discover(text) {
-		if safeClass.MatchString(e.Class) {
-			out = append(out, e)
+	text = strings.TrimPrefix(text, "\ufeff")
+	if !strings.Contains(text, "\r\n") {
+		return fmt.Sprintf("%x", sha256.Sum256([]byte(text)))
+	}
+	h := sha256.New()
+	var buf [32768]byte
+	n := 0
+	for i := 0; i < len(text); i++ {
+		if text[i] == '\r' && i+1 < len(text) && text[i+1] == '\n' {
+			i++
+		}
+		buf[n] = text[i]
+		n++
+		if n == len(buf) {
+			_, _ = h.Write(buf[:])
+			n = 0
 		}
 	}
-	return out
+	_, _ = h.Write(buf[:n])
+	return fmt.Sprintf("%x", h.Sum(nil))
 }
+func scanEntries(text string) ([]Entry, error) {
+	entries, e := discoverChecked(text)
+	if e != nil {
+		return nil, e
+	}
+	out := entries[:0]
+	for _, v := range entries {
+		if safeClass.MatchString(v.Class) {
+			out = append(out, v)
+		}
+	}
+	return out, nil
+}
+func entriesFor(text string) []Entry { out, _ := scanEntries(text); return out }
 func candidates(file string) ([]Entry, error) {
 	text, err := readSource(file)
 	if err != nil {
 		return nil, err
 	}
-	return entriesFor(text), nil
+	return scanEntries(text)
 }
 func exactEntry(text, class, digest string, line int) (Entry, error) {
 	if !safeClass.MatchString(class) || line < 1 || digest == "" || sourceHash(text) != digest {
 		return Entry{}, errors.New("the saved source changed; click the current Run marker again")
 	}
-	for _, e := range entriesFor(text) {
+	entries, err := scanEntries(text)
+	if err != nil {
+		return Entry{}, err
+	}
+	for _, e := range entries {
 		if e.Class == class && e.Line == line {
 			return e, nil
 		}
@@ -161,7 +196,7 @@ func run() error {
 	launchers := launcherConfig{*sbtExecutable, *sbtJavaHome, *projectExecutables}
 	execution.summary = *summary && (*mode == "run" || *mode == "generic" || *mode == "project" || *mode == "discover" || *mode == "named-project")
 	if *version {
-		fmt.Println("Winc Code Runner 0.17.0")
+		fmt.Println("Winc Code Runner 0.18.0")
 		return nil
 	}
 	if *mode == "rpc" {
@@ -214,14 +249,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	entries := entriesFor(text)
-	if *mode == "list" {
-		for _, e := range entries {
-			fmt.Printf("%s\t%d\n", e.Class, e.Line)
-		}
-		return nil
-	}
-	if *selected != "" || *selectedLine != 0 || *digest != "" {
+	if *mode == "run" && (*selected != "" || *selectedLine != 0 || *digest != "") {
 		entry, err := exactEntry(text, *selected, *digest, *selectedLine)
 		if err != nil {
 			return err
@@ -229,6 +257,16 @@ func run() error {
 		command := composeRunMain(task, entry.Class, args)
 		fmt.Printf("[Code Runner/sbt] %s\n", command)
 		return configuredSbt(*root, command, *utf8Output, launchers)
+	}
+	entries, err := scanEntries(text)
+	if err != nil {
+		return err
+	}
+	if *mode == "list" {
+		for _, e := range entries {
+			fmt.Printf("%s\t%d\n", e.Class, e.Line)
+		}
+		return nil
 	}
 	if len(entries) == 0 {
 		return errors.New("No supported main entry found in this file. Expected a supported top-level object extends App, object main(args: Array[String]), or Scala 3 @main method.")

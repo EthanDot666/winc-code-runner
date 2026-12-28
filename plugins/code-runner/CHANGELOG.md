@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.18.0 — Bounded native helper resources
+
+- Non-Scala document notifications are metadata-only: no source text decoding/cache/token scan for large generated Verilog or other irrelevant files. Keep bounded Scala snapshots and reuse entry scans when content is unchanged; avoid persistent per-button choice maps.
+- Byte-slice lexer, on-demand indentation, lazy normalization and hard scan token/depth/entry budgets. Excess input produces no partial runnable entries, stale same-revision markers also bound to source digest. Bound incremental edit work and recover on complete snapshot/close/reopen.
+- Native previous-release vs current same-machine Windows/Linux resource harness records actual OS RSS/working set, peak and round-trip latency for 1/4 MiB multi-document and repeated edit workloads. Does not measure entire Winc or force GC.
+
 ## v0.17.0 — Explicit multi-module sbt project routing
 
 - Ordered user workspace-relative globs select sbt project ID and auto/Compile/Test source scope. Unmatched path preserves global projectId; empty ID explicitly selects build root. No repository build parsing/guessing.

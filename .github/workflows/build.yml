@@ -50,6 +50,8 @@ jobs:
           python3 tests/launchers_integration.py bin/winc-code-runner
           python3 tests/scala3_entries_integration.py bin/winc-code-runner
           python3 tests/sbt_routes_integration.py bin/winc-code-runner
+          python3 tests/resource_baseline.py dist/bench-baseline
+          python3 -u tests/resource_integration.py dist/bench-baseline/winc-code-runner bin/winc-code-runner
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: candidate-release-packages
@@ -113,6 +115,10 @@ jobs:
           python -X utf8 tests/scala3_entries_integration.py "dist/native test/bin/winc-code-runner.exe"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -X utf8 tests/sbt_routes_integration.py "dist/native test/bin/winc-code-runner.exe"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -X utf8 tests/resource_baseline.py "dist/bench-baseline"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -X utf8 -u tests/resource_integration.py "dist/bench-baseline/winc-code-runner.exe" "dist/native test/bin/winc-code-runner.exe"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Official Windows Winc 0.4.0 CLI (pinned release SHA256)
         if: ${{ !cancelled() }}
