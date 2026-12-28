@@ -5,7 +5,7 @@
   "id": "dot.sbt-file-run",
   "name": "%plugin.name%",
   "description": "%plugin.description%",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "winc": ">=0.4.0",
   "license": "LicenseRef-MITNC-1.0",
   "platforms": [
@@ -149,7 +149,7 @@
         "type": "string",
         "default": "{}",
         "multiline": true,
-        "description": "模板 ID -> tool、args、cwd 和 directory；不改变原始命令结构。sbt 使用独立设置。"
+        "description": "模板 ID -> tool、toolArgs（编译器或运行时前置 argv 数组）、args（主程序参数）、cwd 和 directory；sbt 使用独立设置。"
       },
       {
         "key": "namedTemplates",
@@ -445,6 +445,30 @@
         "when": {
           "remote": false
         }
+      },
+      {
+        "command": "main:dot.sbt-file-run.run-template-args",
+        "where": [
+          "editor",
+          "file",
+          "tab"
+        ],
+        "title": "Run Template + Args / 模板及本次参数",
+        "when": {
+          "remote": false
+        }
+      },
+      {
+        "command": "main:dot.sbt-file-run.preview-template-args",
+        "where": [
+          "editor",
+          "file",
+          "tab"
+        ],
+        "title": "Preview Template + Args / 预览模板及本次参数",
+        "when": {
+          "remote": false
+        }
       }
     ]
   },
@@ -465,24 +489,24 @@
     ],
     "binaries": {
       "linux-x64": {
-        "url": "https://github.com/EthanDot666/winc-code-runner/releases/download/v0.8.0/winc-code-runner-0.8.0-linux-x64.zip",
-        "size": 1568059,
-        "sha256": "b6483666cddbab65ba39267a64ae7053be69c99b70c4f4a8a366e45a86e10abd"
+        "url": "https://github.com/EthanDot666/winc-code-runner/releases/download/v0.9.0/winc-code-runner-0.9.0-linux-x64.zip",
+        "size": 1578365,
+        "sha256": "6871692507cc3612eac9d0424d8ea9e28ef1499c6e27878302aa100cff24741d"
       },
       "windows-x64": {
-        "url": "https://github.com/EthanDot666/winc-code-runner/releases/download/v0.8.0/winc-code-runner-0.8.0-windows-x64.zip",
-        "size": 1631506,
-        "sha256": "2e5c8e3e27ee13e6534f048b79a2eff15e4297fbd523e21b16ce9534a4fc88d0"
+        "url": "https://github.com/EthanDot666/winc-code-runner/releases/download/v0.9.0/winc-code-runner-0.9.0-windows-x64.zip",
+        "size": 1641547,
+        "sha256": "56202cdb984ff18f1c1ae1a4f51ef8485b991376d0e8f609ecb3a34373b2e311"
       },
       "linux-arm64": {
-        "url": "https://github.com/EthanDot666/winc-code-runner/releases/download/v0.8.0/winc-code-runner-0.8.0-linux-arm64.zip",
-        "size": 1411032,
-        "sha256": "c36b4624e1ec861f986f3b22cf944775f44070f78cecd6dc439d5e41586e6349"
+        "url": "https://github.com/EthanDot666/winc-code-runner/releases/download/v0.9.0/winc-code-runner-0.9.0-linux-arm64.zip",
+        "size": 1423343,
+        "sha256": "1f6de921eff54e5ecd3428d714ab3fce23a7c65dd2910ffffe40b0f4312a5943"
       },
       "windows-arm64": {
-        "url": "https://github.com/EthanDot666/winc-code-runner/releases/download/v0.8.0/winc-code-runner-0.8.0-windows-arm64.zip",
-        "size": 1454150,
-        "sha256": "d85345d3806ca2eadd6fe96bd934b364d07dca3f8d5ba91c96ac852f659d518e"
+        "url": "https://github.com/EthanDot666/winc-code-runner/releases/download/v0.9.0/winc-code-runner-0.9.0-windows-arm64.zip",
+        "size": 1465683,
+        "sha256": "00eb672083126c98ddefc8b887128d8a72ca58aaeb98cca09d8e1ef270339e75"
       }
     }
   }

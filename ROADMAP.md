@@ -26,6 +26,10 @@ Round goal confirmed by Feishu 20:40 UTC+08. Canonical plugin directory, separat
 
 Feishu goal announced at 20:50 UTC+08. Separate explicit native preview-template picker (including arbitrary named templates), no execution on choice/cancel; per-step tools/path/status and generated/deferred output checks; isolated config errors (unknown fields, invalid args/cwd/placeholders), valid sibling templates/overrides remain usable; project wrapper checks only stat. Stable Winc source itself tests chained quick-pick requests. Added native protocol regression for no side effects, malformed sibling and healthy execution. Preserve all older functions, four architecture ZIP pins and combined stable 0.4.0 ZIP.
 
-## Proposed next round — Rich file runner controls (not started)
+## 2026-12-28 Round 7 — Independent compiler/runtime flags and temporary template args (v0.9.0)
 
-Add opt-in environment variable and compiler option configuration through owner-provided argv/env settings, explicit per-run controls and preview, without storing secrets/history output on disk or mutating system PATH. Keep sbt independent and validate compatibility on stable Winc only. Announce before beginning.
+Goal announced via Feishu at approximately 20:57 UTC+08. Independent per-language toolArgs native token array; flags before source (after Go/Scala CLI command, before PowerShell -File), program args only after source/compiled program, no shell. Run Template + Args and Preview Template + Args native chains, per-template prefill, cancel is inert and preview uses same validated plan. Real Python runtime -X dev, GCC define and include path containing spaces, C++20 standard, Java JVM property, exact historical rerun, controlled pure sbt run and preview verified. Existing settings and action IDs retained. Four-platform reproducible registry runtime archives and combined stable archive, CI validation required before release.
+
+## Proposed next round — Flexible file-based matching (not started)
+
+Add explicit owner-defined filename/path glob to template routing similar to Code Runner executorMapByGlob (e.g. *.test.js, Makefile, project subfolders). Ordered deterministic priority, relative workspace boundaries, preview explains selected rule, invalid patterns diagnosed independently, no file scan or automatic execution. Preserve existing extension/default/sbt rules and stable Winc compatibility. Announce before beginning.

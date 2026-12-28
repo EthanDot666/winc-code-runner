@@ -97,17 +97,8 @@ func (h *rpcHost) onAction(p actionParams) error {
 		}
 		return e
 	case "run-args":
-		if id, e := a.Settings.resolveProfile(a.Root, a.File, a.Profile); e == nil && id != "scala-sbt" {
-			if _, v, e := a.Settings.configuredPlan(id, a.File, false); e == nil && v.Args != nil {
-				a.Args = *v.Args
-			}
-		}
-		id, e := h.request("winc/showInput", map[string]any{"title": "Code Runner · Program arguments / 本次参数", "value": a.Args, "placeholder": "--name \"two words\""})
-		if e == nil {
-			h.filePending[id] = a
-		}
-		return e
-	case "run-template", "preview-template":
+		return h.askTemplateArgs(a, false)
+	case "run-template", "preview-template", "run-template-args", "preview-template-args":
 		items := []map[string]string{}
 		choices, err := a.Settings.templateChoices()
 		if err != nil {
@@ -118,8 +109,13 @@ func (h *rpcHost) onAction(p actionParams) error {
 			items = append(items, map[string]string{"label": p.Label, "detail": p.Detail})
 		}
 		title := "Code Runner · Run with Template / 选用运行模板"
-		if p.Action == "preview-template" {
+		switch p.Action {
+		case "preview-template":
 			title = "Code Runner · Preview Template / 选择仅预览模板"
+		case "run-template-args":
+			title = "Code Runner · Run Template + Args / 选择模板和本次参数"
+		case "preview-template-args":
+			title = "Code Runner · Preview Template + Args / 选择仅预览及本次参数"
 		}
 		id, e := h.request("winc/showPick", map[string]any{"title": title, "items": items})
 		if e == nil {
@@ -141,6 +137,34 @@ func (h *rpcHost) onAction(p actionParams) error {
 	}
 	return nil
 }
+func (h *rpcHost) askTemplateArgs(a fileAction, preview bool) error {
+	id, e := a.Settings.resolveProfile(a.Root, a.File, a.Profile)
+	if e != nil {
+		return h.notice("Code Runner: " + e.Error())
+	}
+	if id != "scala-sbt" {
+		_, v, e := a.Settings.configuredPlan(id, a.File, false)
+		if e != nil {
+			return h.notice("Code Runner: " + e.Error())
+		}
+		if v.Args != nil {
+			a.Args = *v.Args
+		}
+	}
+	a.Profile = id // lock the specific chosen plan through the one-time prompt
+	a.Kind = "run-args"
+	title := "Code Runner · Program arguments / 本次主程序参数"
+	if preview {
+		a.Kind = "preview-run-args"
+		title = "Code Runner · Preview arguments / 仅预览本次主程序参数"
+	}
+	req, e := h.request("winc/showInput", map[string]any{"title": title, "value": a.Args, "placeholder": "--name \"two words\""})
+	if e == nil {
+		h.filePending[req] = a
+	}
+	return e
+}
+
 func (h *rpcHost) fileResponse(a fileAction, e rpcEnvelope) error {
 	if len(e.Error) > 0 && string(e.Error) != "null" {
 		return h.notice("Code Runner: Winc could not complete the requested action.")
@@ -210,7 +234,7 @@ func (h *rpcHost) fileResponse(a fileAction, e rpcEnvelope) error {
 		c.Task = strings.TrimSpace(*r.Value)
 		c.Label = "Make · " + c.Task
 		return h.runProjectChoice(a, c)
-	case "run-args":
+	case "run-args", "preview-run-args":
 		var r struct {
 			Value *string `json:"value"`
 		}
@@ -219,7 +243,7 @@ func (h *rpcHost) fileResponse(a fileAction, e rpcEnvelope) error {
 		}
 		a.Args = *r.Value
 		return h.runFile(a, "")
-	case "run-template", "preview-template":
+	case "run-template", "preview-template", "run-template-args", "preview-template-args":
 		var r struct {
 			Index *int `json:"index"`
 		}
@@ -231,8 +255,13 @@ func (h *rpcHost) fileResponse(a fileAction, e rpcEnvelope) error {
 			return h.notice("Code Runner: " + choice.Detail)
 		}
 		a.Profile = choice.ID
-		if a.Kind == "preview-template" {
+		switch a.Kind {
+		case "preview-template":
 			a.Kind = "preview-run"
+		case "run-template-args":
+			return h.askTemplateArgs(a, false)
+		case "preview-template-args":
+			return h.askTemplateArgs(a, true)
 		}
 		return h.runFile(a, "")
 	case "run-selection":
@@ -267,7 +296,7 @@ func (h *rpcHost) runFile(a fileAction, sel string) error {
 	cwd := a.Root
 	save := "all"
 	if id == "scala-sbt" {
-		if a.Kind == "preview-run" {
+		if a.Kind == "preview-run" || a.Kind == "preview-run-args" {
 			return h.previewSbt(a)
 		}
 		if sel != "" {
@@ -294,22 +323,26 @@ func (h *rpcHost) runFile(a fileAction, sel string) error {
 		if e != nil {
 			return h.notice("Code Runner: " + e.Error())
 		}
-		if override.Args != nil && a.Kind != "run-args" {
+		if override.Args != nil && a.Kind != "run-args" && a.Kind != "preview-run-args" {
 			a.Args = *override.Args
 		}
 		args, e := parseGenericArgs(a.Args)
 		if e != nil {
 			return h.notice("Code Runner: " + e.Error())
 		}
-		if a.Kind == "preview-run" {
-			return h.previewGeneric(a, cwd, id, steps, args)
-		}
-		argv = append(argv, "--mode=generic", "--profile="+id, "--file", a.File, "--root", a.Root, "--cwd", cwd, "--args="+a.Args, "--utf8="+strconv.FormatBool(a.Settings.ForceUTF8))
-		// Transmit the exact resolved argv template to preserve reruns and override choices.
+		// The same prepared executor and validation apply to preview and live run.
 		b, _ := json.Marshal(executors{"*": steps})
 		if len(b) > 8192 {
 			return h.notice("Code Runner: selected executor exceeds 8 KiB.")
 		}
+		if e := validatePlaceholders(steps); e != nil {
+			return h.notice("Code Runner: " + e.Error())
+		}
+		if a.Kind == "preview-run" || a.Kind == "preview-run-args" {
+			return h.previewGeneric(a, cwd, id, steps, args)
+		}
+		argv = append(argv, "--mode=generic", "--profile="+id, "--file", a.File, "--root", a.Root, "--cwd", cwd, "--args="+a.Args, "--utf8="+strconv.FormatBool(a.Settings.ForceUTF8))
+		// Transmit the exact resolved argv template to preserve reruns and override choices.
 		argv = append(argv, "--executors="+string(b))
 		if sel != "" {
 			argv = append(argv, "--selection-base64="+sel)

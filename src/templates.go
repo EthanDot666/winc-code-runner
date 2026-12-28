@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -10,10 +11,11 @@ import (
 )
 
 type languageOverride struct {
-	Tool      string  `json:"tool"`
-	Args      *string `json:"args"`
-	Cwd       string  `json:"cwd"`
-	Directory string  `json:"directory"`
+	Tool      string   `json:"tool"`
+	ToolArgs  []string `json:"toolArgs"`
+	Args      *string  `json:"args"`
+	Cwd       string   `json:"cwd"`
+	Directory string   `json:"directory"`
 }
 type namedTemplate struct {
 	Steps     [][]string `json:"steps"`
@@ -38,7 +40,7 @@ func readOverrides(raw string) (map[string]languageOverride, error) {
 		return nil, err
 	}
 	for id, v := range m {
-		if e := validateFields(raws[id], "tool", "args", "cwd", "directory"); e != nil {
+		if e := validateFields(raws[id], "tool", "toolArgs", "args", "cwd", "directory"); e != nil {
 			return nil, fmt.Errorf("%s: %w", id, e)
 		}
 		if e := validateOverride(v); e != nil {
@@ -164,6 +166,12 @@ func (s runSettings) configuredPlan(id, file string, selection bool) ([][]string
 	if v.Tool != "" {
 		steps[0][0] = v.Tool
 	}
+	if len(v.ToolArgs) > 0 {
+		steps, e = insertToolArgs(id, steps, v.ToolArgs)
+		if e != nil {
+			return nil, v, e
+		}
+	}
 	return steps, v, nil
 }
 func (s runSettings) configuredCwd(v languageOverride, root, file string) (string, error) {
@@ -217,8 +225,11 @@ func (h *rpcHost) previewGeneric(a fileAction, cwd, id string, steps [][]string,
 	rows := previewRows("Template", id)
 	rows = append(rows, previewRows("Working directory", cwd)...)
 	for i, argv := range plan {
-		b, _ := json.Marshal(argv)
-		rows = append(rows, previewRows(fmt.Sprintf("Step %d argv", i+1), string(b))...)
+		var b bytes.Buffer
+		encoder := json.NewEncoder(&b)
+		encoder.SetEscapeHTML(false) // native plain text, keep literal &, < and > readable
+		_ = encoder.Encode(argv)
+		rows = append(rows, previewRows(fmt.Sprintf("Step %d argv", i+1), strings.TrimSuffix(b.String(), "\n"))...)
 	}
 	if len(rows) > 150 {
 		return h.notice("Code Runner: preview too long; shorten the command or arguments.")

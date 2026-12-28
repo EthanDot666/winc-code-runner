@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.9.0 — Compiler/runtime argv and temporary template args
+- Separate built-in language toolArgs (pre-source compiler/runtime flags) from program args, with correct Go/Scala CLI and PowerShell ordering.
+- Explicit Run Template + Args and Preview Template + Args native flows, effective per-template defaults, cancel-safe.
+- Preview uses the same validated plan as launch, with readable literal metacharacters; history retains exact prepared argv.
+
 ## v0.8.0 — Named preview and configuration checks
 - Inspect any built-in or named template through an explicit read-only native picker.
 - Report each configured tool/step including resolved path, generated/deferred outputs, missing tools and unsupported executors without executing them.

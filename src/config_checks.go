@@ -87,6 +87,9 @@ func validateFields(raw json.RawMessage, allowed ...string) error {
 	return nil
 }
 func validateOverride(v languageOverride) error {
+	if e := validateToolArgs(v.ToolArgs); e != nil {
+		return e
+	}
 	if v.Args != nil {
 		if _, e := parseGenericArgs(*v.Args); e != nil {
 			return e

@@ -4,14 +4,16 @@
 
 ## 安装 / Installation
 
-从 Release 下载 `winc-code-runner-0.8.0.zip`，在 Winc 设置 → 插件 → 从 ZIP 安装。支持 Windows x64 与 Linux x64；外部编译器、解释器和 sbt 由用户自行安装并在 PATH 可见。插件不会下载工具，也不会随文件打开自动执行源代码。
+从 Release 下载 `winc-code-runner-0.9.0.zip`，在 Winc 设置 → 插件 → 从 ZIP 安装。支持 Windows x64 与 Linux x64；外部编译器、解释器和 sbt 由用户自行安装并在 PATH 可见。插件不会下载工具，也不会随文件打开自动执行源代码。
 
 原插件 `dot.sbt-file-run` 的内部 ID **刻意保留**，可原位更新 0.2.0，原有 sbt 子项目、参数、终端选择、UTF-8 设置保持原 key；显示名改为 Winc Code Runner，仓库名为 winc-code-runner。关闭旧的额外 Scala 运行插件可避免工具栏重复。安装时 Winc 会要求进程和文件权限，因为实际执行用户选择的语言工具并保存/读取源文件；权限不等于沙箱，**只运行你信任的代码与自定义命令**。
 
 ## 使用
 
 - **Run**：自动根据后缀选择模板并运行，或按设置固定模板。
-- **Run + Args**：此次运行独立输入参数，不改变默认参数。含空格参数用双引号包裹，如 `--name "My Design" --xlen 64`。
+- **Run + Args**：此次运行独立输入主程序参数，不改变默认参数。含空格参数用双引号包裹，如 `--name "My Design" --xlen 64`。
+- **Run Template + Args / 模板及本次参数**（右键）：先选择任意内置或命名模板，再输入此次主程序参数，初值为选定模板自己的默认参数。
+- **Preview Template + Args / 预览模板及本次参数**（右键）：同样选择模板及临时参数，但只显示实际计划，确认、关闭、取消均不会启动工具。
 - **Run with Template / 模板**：弹出 Winc 原生列表，一次选择本次运行模板，无须编辑 JSON。也可在设置中将「默认运行模板」下拉框固定为某个模板。
 - **Run Selected Script**：右键选区，运行当前主选区的独立脚本片段（Python、JavaScript、Ruby、PHP、Lua、Bash、PowerShell；最多 8192 UTF-8 字节）。按编辑器内存快照运行，不保存源文件，临时脚本运行完成即清理；片段不会自动补充 import、上下文或缩进，不用于 C/C++、Scala sbt 等整项目编译。PHP 片段需适合独立 PHP 文件。
 - **项目 ▾ / Run Project**：从当前源文件/目录向工作区根目录查找构建文件，弹出项目任务选择器。
@@ -48,16 +50,17 @@ C/C++/Rust 默认只处理单源文件，复杂项目仍使用对应构建系统
 
 ## 语言专属配置与命名模板（0.6.0）
 
-不必为更换解释器或编译器重写整条命令。设置提供 C 的 gcc/clang、C++ 的 g++/clang++ 下拉选择，语言覆盖中的 tool 优先于下拉选择。其他语言可通过「语言级运行设置」JSON（内置模板 ID → tool、args、cwd、directory）独立配置：
+不必为更换解释器或编译器重写整条命令。设置提供 C 的 gcc/clang、C++ 的 g++/clang++ 下拉选择，语言覆盖中的 tool 优先于下拉选择。其他语言可通过「语言级运行设置」JSON（内置模板 ID → tool、toolArgs、args、cwd、directory）独立配置：
 
 ```json
 {
-  "python": {"tool": "D:/Tools/Python/python.exe", "args": "--verbose", "cwd": "project"},
-  "cpp": {"tool": "clang++", "args": "64", "cwd": "file"}
+  "python": {"tool": "D:/Tools/Python/python.exe", "toolArgs": ["-X", "dev"], "args": "--verbose", "cwd": "project"},
+  "cpp": {"tool": "clang++", "toolArgs": ["-std=c++23", "-O2", "-I${workspace}/include path"], "args": "64", "cwd": "file"},
+  "java": {"toolArgs": ["-Xmx1024m", "-Dname=runtime value"], "args": "\"main value\"", "cwd": "project"}
 }
 ```
 
-tool 是一个可执行文件名或路径，不是 shell 命令；args 将覆盖全局默认程序参数（空字符串代表明确无参数），Run + Args 可覆盖本次参数；cwd 可设 file/project/custom（custom 时需提供绝对、存在的 directory）。缺项继承全局设置。仅内置普通语言模板适用；纯 sbt 保留原独立配置，不受影响。
+tool 是一个可执行文件名或路径，不是 shell 命令。0.9.0 的 toolArgs 是一个独立原生 argv 数组（最多 64 个、总长度 4 KiB），加在源文件之前：C/C++/Rust 编译器参数、Python/Node/Java 的运行时参数、Go 或 Scala CLI 的 run 子命令参数；PowerShell 保持 -File 与文件名相邻。C/C++ 默认标准在前，指定的标准在后，因此 G++ 可用 -std=c++20 覆盖默认 C++17。toolArgs 支持文档中的路径占位符，但不能混入 `${args}`；只执行你信任的编译器/运行时 flags，不应填入令牌或密码（主程序及工具参数对系统进程和 Winc 可见）。编译器仍使用原临时输出路径，复杂多步骤或特殊输出请用命名模板。args 将覆盖全局默认程序参数（空字符串代表明确无参数），Run + Args 可覆盖本次参数；cwd 可设 file/project/custom（custom 时需提供绝对、存在的 directory）。缺项继承全局设置。仅内置普通语言模板适用；纯 sbt 保留原独立配置，不受影响，toolArgs 不是 sbt/JVM 参数设置。命名模板本身定义完整步骤，仍使用 steps 与 args，不接受 toolArgs。
 
 「命名模板 JSON」增加最多 32 个用户自定义的可见模板，在 Run with Template 末尾按名称选择。例如：
 
