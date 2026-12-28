@@ -47,6 +47,7 @@ func TestOrderedFileRuleResolution(t *testing.T) {
 		t.Fatal(e)
 	}
 	s := decodeSettings(nil)
+	s.ScalaProfile = "auto" // Explicit historical Auto routing.
 	s.NamedTemplates = `{"Probe":{"steps":[["echo","ok"]]}}`
 	s.CustomExecutors = `{"py":[["python","old"]]}`
 	s.FileRules = `[{"glob":"*.scala","template":"named:Missing"},{"glob":"src/**/special.scala","template":"named:Probe"},{"glob":"*.py","template":"javascript"},{"glob":"special.py","template":"java"},{"glob":"../*","template":"java"}]`

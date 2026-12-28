@@ -5,7 +5,7 @@
   "id": "dot.sbt-file-run",
   "name": "%plugin.name%",
   "description": "%plugin.description%",
-  "version": "0.18.0",
+  "version": "0.19.0",
   "winc": ">=0.4.0",
   "license": "LicenseRef-MITNC-1.0",
   "platforms": [
@@ -64,29 +64,21 @@
         "description": "自动按扩展名选择，已配置的扩展名优先使用自定义命令。也可直接选用固定模板。"
       },
       {
-        "key": "fileRules",
-        "title": "文件匹配模板 / Ordered filename & path rules",
-        "type": "string",
-        "default": "[]",
-        "multiline": true,
-        "description": "Auto 时按顺序匹配文件名或工作区相对 glob：[{\"glob\":\"*.test.js\",\"template\":\"javascript\"}]。支持整段 **。首个有效匹配优先于普通扩展名，显式模板不受影响。"
-      },
-      {
         "key": "scalaProfile",
         "title": "Scala 执行策略 / Scala strategy",
         "type": "choice",
-        "default": "auto",
+        "default": "scala-sbt",
         "options": [
           "auto",
           "scala-sbt",
           "scala-cli"
         ],
         "optionLabels": [
-          "Auto: sbt when build.sbt exists",
-          "Pure sbt runMain",
+          "Auto: sbt, otherwise installed Scala CLI",
+          "Pure sbt runMain / 纯 sbt",
           "Scala CLI"
         ],
-        "description": "Auto 在工作区内检测 build.sbt；选 sbt 保留逐入口 Run 行按钮，Scala CLI 则关闭 sbt 行按钮。"
+        "description": "默认纯 sbt，不自动启动 Scala CLI。单独 Scala 文件可显式选择 Scala CLI 或 Auto（只使用已安装工具）。"
       },
       {
         "key": "sbtExecutable",
@@ -101,14 +93,6 @@
         "type": "folder",
         "default": "",
         "description": "留空继承环境。选择包含 bin/java 和 bin/javac 的 JDK 目录，只为本次 sbt 子进程设置 JAVA_HOME；不修改全局 PATH。"
-      },
-      {
-        "key": "projectExecutables",
-        "title": "项目构建工具路径 / Project executable paths JSON",
-        "type": "string",
-        "default": "{}",
-        "multiline": true,
-        "description": "cargo、go、npm、maven、gradle、make -> 绝对启动器路径。未设置时自动查找 PATH，显式 Maven/Gradle wrapper 不受影响。"
       },
       {
         "key": "workingDirectory",
@@ -139,11 +123,64 @@
         }
       },
       {
+        "key": "customExecutors",
+        "title": "自定义执行器 JSON / Custom executors JSON",
+        "type": "string",
+        "default": "{}",
+        "multiline": true,
+        "description": "扩展名（不带点） -> 一个或多个 argv 数组。例：{\"py\":[[\"python\",\"-u\",\"${file}\",\"${args}\"]]}。不经 shell 拼接。详见 README。"
+      },
+      {
+        "key": "programArgs",
+        "title": "默认程序参数 / Default program arguments",
+        "description": "追加到主程序的参数；用引号包裹含空格值。sbt 仍采用原来的安全输入任务解析。",
+        "type": "string",
+        "default": ""
+      },
+      {
+        "key": "advancedUI",
+        "title": "高级设置和菜单 / Advanced settings and menus",
+        "type": "boolean",
+        "default": false,
+        "description": "显示兼容保留的模板、项目任务、历史、诊断、工具探测等高级配置和右键命令。只改变界面可见性，不清除配置或禁用已配置的功能。"
+      },
+      {
+        "key": "fileRules",
+        "title": "文件匹配模板 / Ordered filename & path rules",
+        "type": "string",
+        "default": "[]",
+        "multiline": true,
+        "description": "Auto 时按顺序匹配文件名或工作区相对 glob：[{\"glob\":\"*.test.js\",\"template\":\"javascript\"}]。支持整段 **。首个有效匹配优先于普通扩展名，显式模板不受影响。",
+        "when": {
+          "settings": {
+            "advancedUI": true
+          }
+        }
+      },
+      {
+        "key": "projectExecutables",
+        "title": "项目构建工具路径 / Project executable paths JSON",
+        "type": "string",
+        "default": "{}",
+        "multiline": true,
+        "description": "cargo、go、npm、maven、gradle、make -> 绝对启动器路径。未设置时自动查找 PATH，显式 Maven/Gradle wrapper 不受影响。",
+        "when": {
+          "settings": {
+            "advancedUI": true
+          }
+        }
+      },
+      {
         "key": "projectToolArgs",
         "title": "项目工具前置参数 / Project tool flags",
         "type": "string",
         "default": "",
-        "description": "Go flags 位于包路径之前，npm 在 run 子命令前；其他工具按其参数规则插入。仅项目任务使用。"
+        "description": "Go flags 位于包路径之前，npm 在 run 子命令前；其他工具按其参数规则插入。仅项目任务使用。",
+        "when": {
+          "settings": {
+            "advancedUI": true
+          }
+        }
       },
       {
         "key": "projectOverrides",
@@ -151,7 +188,12 @@
         "type": "string",
         "default": "{}",
         "multiline": true,
-        "description": "工具 ID -> flags、args、tasks 中的逐任务覆盖；Maven/Gradle wrapper 继承基础工具，sbt 固定任务不接受额外参数。"
+        "description": "工具 ID -> flags、args、tasks 中的逐任务覆盖；Maven/Gradle wrapper 继承基础工具，sbt 固定任务不接受额外参数。",
+        "when": {
+          "settings": {
+            "advancedUI": true
+          }
+        }
       },
       {
         "key": "namedProjectTasks",
@@ -159,22 +201,24 @@
         "type": "string",
         "default": "{}",
         "multiline": true,
-        "description": "用户设置中的命名多步骤 argv；directory 是工作区相对目录，args 是默认参数。在 Project 菜单显式选择，支持仅预览及本次参数，不读取仓库任务配置。"
+        "description": "用户设置中的命名多步骤 argv；directory 是工作区相对目录，args 是默认参数。在 Project 菜单显式选择，支持仅预览及本次参数，不读取仓库任务配置。",
+        "when": {
+          "settings": {
+            "advancedUI": true
+          }
+        }
       },
       {
         "key": "projectArgs",
         "title": "项目任务额外参数 / Project task arguments",
         "type": "string",
         "default": "",
-        "description": "项目任务尾部 argv，主程序参数的分隔符遵循工具规则（Cargo/npm 使用 --，Go run 直接追加；Go build 将尾部设置并入前置 flags）。sbt 固定 compile/test。"
-      },
-      {
-        "key": "customExecutors",
-        "title": "自定义执行器 JSON / Custom executors JSON",
-        "type": "string",
-        "default": "{}",
-        "multiline": true,
-        "description": "扩展名（不带点） -> 一个或多个 argv 数组。例：{\"py\":[[\"python\",\"-u\",\"${file}\",\"${args}\"]]}。不经 shell 拼接。详见 README。"
+        "description": "项目任务尾部 argv，主程序参数的分隔符遵循工具规则（Cargo/npm 使用 --，Go run 直接追加；Go build 将尾部设置并入前置 flags）。sbt 固定 compile/test。",
+        "when": {
+          "settings": {
+            "advancedUI": true
+          }
+        }
       },
       {
         "key": "cCompiler",
@@ -184,7 +228,12 @@
         "options": [
           "gcc",
           "clang"
-        ]
+        ],
+        "when": {
+          "settings": {
+            "advancedUI": true
+          }
+        }
       },
       {
         "key": "cppCompiler",
@@ -194,7 +243,12 @@
         "options": [
           "g++",
           "clang++"
-        ]
+        ],
+        "when": {
+          "settings": {
+            "advancedUI": true
+          }
+        }
       },
       {
         "key": "languageOverrides",
@@ -202,7 +256,12 @@
         "type": "string",
         "default": "{}",
         "multiline": true,
-        "description": "模板 ID -> tool、toolArgs（编译器或运行时前置 argv 数组）、args（主程序参数）、cwd 和 directory；sbt 使用独立设置。"
+        "description": "模板 ID -> tool、toolArgs（编译器或运行时前置 argv 数组）、args（主程序参数）、cwd 和 directory；sbt 使用独立设置。",
+        "when": {
+          "settings": {
+            "advancedUI": true
+          }
+        }
       },
       {
         "key": "namedTemplates",
@@ -210,13 +269,23 @@
         "type": "string",
         "default": "{}",
         "multiline": true,
-        "description": "名称 -> steps（argv 数组列表）、args、cwd 和 directory；在 Run with Template 中选用。"
+        "description": "名称 -> steps（argv 数组列表）、args、cwd 和 directory；在 Run with Template 中选用。",
+        "when": {
+          "settings": {
+            "advancedUI": true
+          }
+        }
       },
       {
         "key": "projectId",
         "title": "sbt 子工程 ID / sbt subproject ID",
         "type": "string",
-        "default": ""
+        "default": "",
+        "when": {
+          "settings": {
+            "advancedUI": true
+          }
+        }
       },
       {
         "key": "sbtProjectRules",
@@ -224,7 +293,12 @@
         "type": "string",
         "default": "[]",
         "multiline": true,
-        "description": "按顺序匹配当前路径相对工作区的 glob，例：[{\"glob\":\"modules/core/**\",\"projectId\":\"core\",\"scope\":\"auto\"}]。首条匹配，未匹配沿用全局 projectId；空 ID 显式选择 build 根。无效规则阻止 sbt 运行，防止误选同名主类。"
+        "description": "按顺序匹配当前路径相对工作区的 glob，例：[{\"glob\":\"modules/core/**\",\"projectId\":\"core\",\"scope\":\"auto\"}]。首条匹配，未匹配沿用全局 projectId；空 ID 显式选择 build 根。无效规则阻止 sbt 运行，防止误选同名主类。",
+        "when": {
+          "settings": {
+            "advancedUI": true
+          }
+        }
       },
       {
         "key": "terminalChoice",
@@ -233,14 +307,12 @@
         "default": false,
         "flag": [
           "--terminal"
-        ]
-      },
-      {
-        "key": "programArgs",
-        "title": "默认程序参数 / Default program arguments",
-        "description": "追加到主程序的参数；用引号包裹含空格值。sbt 仍采用原来的安全输入任务解析。",
-        "type": "string",
-        "default": ""
+        ],
+        "when": {
+          "settings": {
+            "advancedUI": true
+          }
+        }
       },
       {
         "key": "forceUTF8",
@@ -253,21 +325,36 @@
         ],
         "offFlag": [
           "--utf8=false"
-        ]
+        ],
+        "when": {
+          "settings": {
+            "advancedUI": true
+          }
+        }
       },
       {
         "key": "showExecutionSummary",
         "title": "显示运行结果与耗时 / Execution summary",
         "type": "boolean",
         "default": false,
-        "description": "仅显示直接启动器的退出状态和耗时，不推断嵌套子进程状态，不捕获或保存输出。"
+        "description": "仅显示直接启动器的退出状态和耗时，不推断嵌套子进程状态，不捕获或保存输出。",
+        "when": {
+          "settings": {
+            "advancedUI": true
+          }
+        }
       },
       {
         "key": "diagnosticsEnabled",
         "title": "捕获失败运行的文件诊断 / Capture failed-run diagnostics",
         "type": "boolean",
         "default": false,
-        "description": "默认关闭：仅最新失败的 C/C++、Python、Go、Rust、Java、Scala sbt/Scala CLI、JVM 构建任务等受支持格式读取最多 128 KiB，提取工作区文件/行列及有限错误摘要，不保存全文。"
+        "description": "默认关闭：仅最新失败的 C/C++、Python、Go、Rust、Java、Scala sbt/Scala CLI、JVM 构建任务等受支持格式读取最多 128 KiB，提取工作区文件/行列及有限错误摘要，不保存全文。",
+        "when": {
+          "settings": {
+            "advancedUI": true
+          }
+        }
       }
     ],
     "buttons": [
@@ -281,49 +368,9 @@
         "icon": "winc:run"
       },
       {
-        "command": "main:dot.sbt-file-run.run-args",
-        "where": "toolbar",
-        "title": "Run + Args",
-        "when": {
-          "remote": false
-        }
-      },
-      {
-        "command": "main:dot.sbt-file-run.run-template",
-        "where": "toolbar",
-        "title": "Run with Template / 模板",
-        "when": {
-          "remote": false
-        }
-      },
-      {
-        "command": "main:dot.sbt-file-run.run-project",
-        "where": "toolbar",
-        "title": "%button.project%",
-        "when": {
-          "remote": false
-        }
-      },
-      {
         "command": "main:dot.sbt-file-run.stop",
         "where": "toolbar",
         "title": "%button.stop%",
-        "when": {
-          "remote": false
-        }
-      },
-      {
-        "command": "main:dot.sbt-file-run.rerun",
-        "where": "toolbar",
-        "title": "%button.rerun%",
-        "when": {
-          "remote": false
-        }
-      },
-      {
-        "command": "main:dot.sbt-file-run.history",
-        "where": "toolbar",
-        "title": "%button.history%",
         "when": {
           "remote": false
         }
@@ -363,14 +410,16 @@
         ],
         "title": "%command.template%",
         "when": {
-          "remote": false
+          "remote": false,
+          "settings": {
+            "advancedUI": true
+          }
         }
       },
       {
         "command": "main:dot.sbt-file-run.run-selection",
         "where": [
-          "selection",
-          "editor"
+          "selection"
         ],
         "title": "%command.selection%",
         "when": {
@@ -389,7 +438,10 @@
           "extensions": [
             "scala"
           ],
-          "remote": false
+          "remote": false,
+          "settings": {
+            "advancedUI": true
+          }
         }
       },
       {
@@ -403,7 +455,10 @@
         ],
         "title": "%command.project%",
         "when": {
-          "remote": false
+          "remote": false,
+          "settings": {
+            "advancedUI": true
+          }
         }
       },
       {
@@ -427,7 +482,10 @@
         ],
         "title": "%command.rerun%",
         "when": {
-          "remote": false
+          "remote": false,
+          "settings": {
+            "advancedUI": true
+          }
         }
       },
       {
@@ -439,7 +497,10 @@
         ],
         "title": "%command.tools%",
         "when": {
-          "remote": false
+          "remote": false,
+          "settings": {
+            "advancedUI": true
+          }
         }
       },
       {
@@ -451,7 +512,10 @@
         ],
         "title": "%command.history%",
         "when": {
-          "remote": false
+          "remote": false,
+          "settings": {
+            "advancedUI": true
+          }
         }
       },
       {
@@ -463,7 +527,10 @@
         ],
         "title": "%command.clearHistory%",
         "when": {
-          "remote": false
+          "remote": false,
+          "settings": {
+            "advancedUI": true
+          }
         }
       },
       {
@@ -475,7 +542,10 @@
         ],
         "title": "%command.errors%",
         "when": {
-          "remote": false
+          "remote": false,
+          "settings": {
+            "advancedUI": true
+          }
         }
       },
       {
@@ -487,7 +557,10 @@
         ],
         "title": "%command.clearErrors%",
         "when": {
-          "remote": false
+          "remote": false,
+          "settings": {
+            "advancedUI": true
+          }
         }
       },
       {
@@ -499,7 +572,10 @@
         ],
         "title": "Preview Run / 预览命令",
         "when": {
-          "remote": false
+          "remote": false,
+          "settings": {
+            "advancedUI": true
+          }
         }
       },
       {
@@ -511,7 +587,10 @@
         ],
         "title": "Preview Template / 选择模板预览",
         "when": {
-          "remote": false
+          "remote": false,
+          "settings": {
+            "advancedUI": true
+          }
         }
       },
       {
@@ -523,7 +602,10 @@
         ],
         "title": "Run Template + Args / 模板及本次参数",
         "when": {
-          "remote": false
+          "remote": false,
+          "settings": {
+            "advancedUI": true
+          }
         }
       },
       {
@@ -535,7 +617,10 @@
         ],
         "title": "Preview Template + Args / 预览模板及本次参数",
         "when": {
-          "remote": false
+          "remote": false,
+          "settings": {
+            "advancedUI": true
+          }
         }
       },
       {
@@ -549,7 +634,10 @@
         ],
         "title": "Run Project + Args / 项目及本次参数",
         "when": {
-          "remote": false
+          "remote": false,
+          "settings": {
+            "advancedUI": true
+          }
         }
       },
       {
@@ -563,7 +651,10 @@
         ],
         "title": "Preview Project / 预览项目任务",
         "when": {
-          "remote": false
+          "remote": false,
+          "settings": {
+            "advancedUI": true
+          }
         }
       },
       {
@@ -577,7 +668,10 @@
         ],
         "title": "Preview Project + Args / 预览项目及本次参数",
         "when": {
-          "remote": false
+          "remote": false,
+          "settings": {
+            "advancedUI": true
+          }
         }
       }
     ]
@@ -599,24 +693,24 @@
     ],
     "binaries": {
       "linux-x64": {
-        "url": "https://github.com/EthanDot666/winc-code-runner/releases/download/v0.18.0/winc-code-runner-0.18.0-linux-x64.zip",
-        "size": 1665080,
-        "sha256": "2fef8473544d3c80a57ee7ed60c127d1974d3f366bd18bc9a2c2cf694b1bda8d"
+        "url": "https://github.com/EthanDot666/winc-code-runner/releases/download/v0.19.0/winc-code-runner-0.19.0-linux-x64.zip",
+        "size": 1665166,
+        "sha256": "31045745983038714a138adc1bc85a5db7e826ba149577614abd7299ca2b7887"
       },
       "windows-x64": {
-        "url": "https://github.com/EthanDot666/winc-code-runner/releases/download/v0.18.0/winc-code-runner-0.18.0-windows-x64.zip",
-        "size": 1732308,
-        "sha256": "efae4d72f0aeff9d19b2b254a6a692a82f37f9f2fd5e8a513d08e4a9774eb84f"
+        "url": "https://github.com/EthanDot666/winc-code-runner/releases/download/v0.19.0/winc-code-runner-0.19.0-windows-x64.zip",
+        "size": 1732386,
+        "sha256": "c18c9c5d176c55351d65d529d86318301121a5ef2755b895e7b7d053180260ca"
       },
       "linux-arm64": {
-        "url": "https://github.com/EthanDot666/winc-code-runner/releases/download/v0.18.0/winc-code-runner-0.18.0-linux-arm64.zip",
-        "size": 1501204,
-        "sha256": "131b2b49782db1cf4f72c7207852c578dfd3cbb60b0fec1c730b34caf8dac123"
+        "url": "https://github.com/EthanDot666/winc-code-runner/releases/download/v0.19.0/winc-code-runner-0.19.0-linux-arm64.zip",
+        "size": 1501338,
+        "sha256": "7f95e6ad9496a2e0d1633add8d2f0652d57e76c7181b3c4263ecdfbf08443bb2"
       },
       "windows-arm64": {
-        "url": "https://github.com/EthanDot666/winc-code-runner/releases/download/v0.18.0/winc-code-runner-0.18.0-windows-arm64.zip",
-        "size": 1545123,
-        "sha256": "116a36f152371291d928235776988714de415af69e15923f9236cf00dd463818"
+        "url": "https://github.com/EthanDot666/winc-code-runner/releases/download/v0.19.0/winc-code-runner-0.19.0-windows-arm64.zip",
+        "size": 1545198,
+        "sha256": "93439283f203d1fedd1e5c52d79a23a10a7ff432ad96507692d7139d0b87dd1a"
       }
     }
   }

@@ -13,7 +13,7 @@ import (
 func TestResolveProfileAndOverrides(t *testing.T) {
 	r, p := projectFixture(t)
 	s := decodeSettings(nil)
-	for _, v := range []struct{ file, expected string }{{p, "scala-sbt"}, {filepath.Join(r, "scratch.sc"), "scala-cli"}, {filepath.Join(r, "demo.py"), "python"}, {filepath.Join(r, "demo.cc"), "cpp"}, {filepath.Join(r, "main.rs"), "rust"}} {
+	for _, v := range []struct{ file, expected string }{{p, "scala-sbt"}, {filepath.Join(r, "scratch.sc"), "scala-sbt"}, {filepath.Join(r, "demo.py"), "python"}, {filepath.Join(r, "demo.cc"), "cpp"}, {filepath.Join(r, "main.rs"), "rust"}} {
 		got, e := s.resolveProfile(r, v.file, "")
 		if e != nil || got != v.expected {
 			t.Fatal(v, got, e)
@@ -102,5 +102,36 @@ func TestRunTemplateAndSelection(t *testing.T) {
 	}
 	if !strings.Contains(string(f[0].Params), "--selection-base64=") || !strings.Contains(string(f[0].Params), `"save":"none"`) {
 		t.Fatal(f[0])
+	}
+}
+
+func TestSimpleScalaDefaultAndAdvancedCompatibility(t *testing.T) {
+	root := t.TempDir()
+	file := filepath.Join(root, "Standalone.scala")
+	if e := os.WriteFile(file, []byte("object Standalone extends App {}"), 0600); e != nil {
+		t.Fatal(e)
+	}
+	var b bytes.Buffer
+	h := initHost(t, &b, root)
+	inject(t, h, "winc/action", map[string]any{"action": "run", "context": map[string]any{"path": file}})
+	f := frames(t, &b)
+	if len(f) != 1 || f[0].Method != "winc/notify" || !strings.Contains(string(f[0].Params), "explicitly select Scala CLI") {
+		t.Fatal(f)
+	}
+	for _, profile := range []string{"auto", "scala-cli"} {
+		old := decodeSettings(json.RawMessage(`{"scalaProfile":"` + profile + `","projectId":"legacy","diagnosticsEnabled":true,"namedProjectTasks":"{}","programArgs":"foo"}`))
+		toggled := decodeSettings(json.RawMessage(`{"advancedUI":true,"scalaProfile":"` + profile + `","projectId":"legacy","diagnosticsEnabled":true,"namedProjectTasks":"{}","programArgs":"foo"}`))
+		if old != toggled || old.ScalaProfile != profile || !old.DiagnosticsEnabled || old.ProjectID != "legacy" || old.ProgramArgs != "foo" {
+			t.Fatal(old, toggled)
+		}
+		id, e := old.resolveProfile(root, file, "")
+		if id != "scala-cli" || e != nil {
+			t.Fatal(id, e)
+		}
+		inject(t, h, "winc/settingsChanged", map[string]any{"settings": map[string]any{"advancedUI": true, "scalaProfile": profile}})
+		id, e = h.settings.resolveProfile(root, file, "")
+		if id != "scala-cli" || e != nil {
+			t.Fatal(id, e)
+		}
 	}
 }

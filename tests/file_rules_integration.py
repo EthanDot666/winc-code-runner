@@ -16,6 +16,7 @@ with tempfile.TemporaryDirectory(prefix="file-rules-") as d:
     (root/"build.sbt").write_text("")
     mark=root/"explicit-marker"
     settings={
+      "scalaProfile":"auto",
       "namedTemplates":json.dumps({
         "Fast test":{"steps":[[sys.executable,"-c","import sys,pathlib;pathlib.Path(sys.argv[1]).touch();print('ROUTED',sys.argv[2:])",str(mark),"${file}","${args}"]],"args":"default"},
         "Makefile":{"steps":[[sys.executable,"-c","print('MAKEFILE ROUTED')"]]}

@@ -23,6 +23,8 @@ jobs:
           GOTOOLCHAIN: local
           GOPROXY: 'off'
         run: go test ./src && go vet ./src
+      - name: Verify finite simple UI manifest contract
+        run: python3 tests/simple_ui.py
       - name: Rebuild candidate runtime archives
         run: |
           python3 scripts/package.py --write-pins

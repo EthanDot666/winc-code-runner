@@ -4,17 +4,23 @@
 
 ## 安装 / Installation
 
-从 Release 下载 `winc-code-runner-0.18.0.zip`，在 Winc 设置 → 插件 → 从 ZIP 安装。支持 Windows x64 与 Linux x64；外部编译器、解释器和 sbt 由用户自行安装并在 PATH 可见。插件不会下载工具，也不会随文件打开自动执行源代码。
+从 Release 下载 `winc-code-runner-0.19.0.zip`，在 Winc 设置 → 插件 → 从 ZIP 安装。支持 Windows x64 与 Linux x64；外部编译器、解释器和 sbt 由用户自行安装并在 PATH 可见。插件不会下载工具，也不会随文件打开自动执行源代码。
 
 原插件 `dot.sbt-file-run` 的内部 ID **刻意保留**，可原位更新 0.2.0，原有 sbt 子项目、参数、终端选择、UTF-8 设置保持原 key；显示名改为 Winc Code Runner，仓库名为 winc-code-runner。关闭旧的额外 Scala 运行插件可避免工具栏重复。安装时 Winc 会要求进程和文件权限，因为实际执行用户选择的语言工具并保存/读取源文件；权限不等于沙箱，**只运行你信任的代码与自定义命令**。
 
-## 使用
+## 快速使用（0.19.0 / 1.0 验收候选）
+
+默认工具栏只有 **Run** 和 **Stop**。右键源文件或标签可运行、带参数运行；选中独立脚本片段后使用选区菜单中的 Run Selected Script。默认 Auto 按文件扩展名选语言，Scala 新默认是纯 sbt，使用所选 sbt/JDK 路径或系统已有工具。不在 sbt 工程时明确提示；独立 Scala 文件可在 Scala 策略选择 Scala CLI 或显式 Auto（只使用已有工具，不自动安装）。
+
+打开设置中的「高级设置和菜单」可恢复原有高级右键菜单和设置（项目任务、命名模板、历史、预览、诊断等）。隐藏不清除既有设置、不禁用用户已有配置，也不改变原命令 ID；既有明确保存的 Scala Auto 和 Scala CLI 保持原行为。切换此开关本身不改变实际运行配置。
+
+以下为完整兼容功能说明，其中模板选择、项目任务、历史、预览、诊断菜单等需开启高级开关。
 
 - **Run**：自动根据后缀选择模板并运行，或按设置固定模板。
-- **Run + Args**：此次运行独立输入主程序参数，不改变默认参数。含空格参数用双引号包裹，如 `--name "My Design" --xlen 64`。
+- **Run + Args**（右键）：此次运行独立输入主程序参数，不改变默认参数。含空格参数用双引号包裹，如 `--name "My Design" --xlen 64`。
 - **Run Template + Args / 模板及本次参数**（右键）：先选择任意内置或命名模板，再输入此次主程序参数，初值为选定模板自己的默认参数。
 - **Preview Template + Args / 预览模板及本次参数**（右键）：同样选择模板及临时参数，但只显示实际计划，确认、关闭、取消均不会启动工具。
-- **Run with Template / 模板**：弹出 Winc 原生列表，一次选择本次运行模板，无须编辑 JSON。也可在设置中将「默认运行模板」下拉框固定为某个模板。
+- **Run with Template / 模板**（高级右键）：弹出 Winc 原生列表，一次选择本次运行模板，无须编辑 JSON。也可在设置中将「默认运行模板」下拉框固定为某个模板。
 - **Run Selected Script**：右键选区，运行当前主选区的独立脚本片段（Python、JavaScript、Ruby、PHP、Lua、Bash、PowerShell；最多 8192 UTF-8 字节）。按编辑器内存快照运行，不保存源文件，临时脚本运行完成即清理；片段不会自动补充 import、上下文或缩进，不用于 C/C++、Scala sbt 等整项目编译。PHP 片段需适合独立 PHP 文件。
 - **项目 ▾ / Run Project**：从当前源文件/目录向工作区根目录查找构建文件，弹出项目任务选择器。
 - **停止 / Stop**：只停止本插件当前拥有的 Winc 原生终端。有多个活动运行时选择要停止的那一个。
@@ -47,8 +53,8 @@
 
 | 模板 | 后缀 | 默认动作 / 需要工具 |
 |---|---|---|
-| Scala · sbt | .scala | 工作区内有 build.sbt 时 Auto 优先，`sbt ... / runMain mainClass args` |
-| Scala · Scala CLI | .scala / .sc | 非 sbt Scala 文件的 Auto 选项，也可显式选择 `scala-cli run file -- args` |
+| Scala · sbt | .scala | 新默认纯 sbt；显式 Auto 检测到 build.sbt 时优先，`sbt ... / runMain mainClass args` |
+| Scala · Scala CLI | .scala / .sc | 非 sbt Scala 文件的显式 Auto 选项，也可显式选择 `scala-cli run file -- args` |
 | Python | .py/.pyw | Windows python，Linux python3，兼容可用的 Python 启动器 |
 | JavaScript | .js/.mjs/.cjs | node |
 | TypeScript | .ts/.mts/.cts | tsx（需已有工具） |
@@ -94,7 +100,7 @@ tool 是一个可执行文件名或路径，不是 shell 命令。0.9.0 的 tool
 
 ## 项目级模板（0.4.0）
 
-打开项目或其中的源码，点击「项目 ▾」：匹配当前目录到工作区根目录之间的最近构建文件（不递归扫描全盘、不越出工作区）。
+打开项目或其中的源码，启用高级菜单后，右键选择「运行项目任务」：匹配当前目录到工作区根目录之间的最近构建文件（不递归扫描全盘、不越出工作区）。
 
 | 检测 | 项目命令 |
 |---|---|
@@ -251,7 +257,7 @@ sbt 行级 Run、文件多入口、Discover、内置 sbt compile/test 及命名�
 
 ## Scala：纯 sbt 特殊模板
 
-在「Scala 执行策略」中选 Auto、Pure sbt runMain 或 Scala CLI。Auto 在当前工作区中寻找文件所属的最近 build.sbt；原有 Scala/sbt 项目继续自动获得行级 **Run** 与 **Run + Args** 标记。点击某个入口运行该入口；当前文件只有一个入口时顶部 Run 直接运行，有多个入口时出现原生 Windows 选择菜单（或可配置终端编号）。支持 Scala 2/3 顶层 object extends App、object 中标准 main(args: Array[String])，以及 0.16.0 支持的 Scala 3 缩进语法和顶层 @main；不是完整 Scala 编译器，不承诺所有宏、复杂语法或语义解析；实际编译仍由 sbt 完成。切换为 Scala CLI 或其他模板会关闭 sbt 标记。可用配置包括 sbt 子工程 ID、默认主程序参数、临时 Windows UTF-8、终端选择。测试源目录自动切换 Test / runMain。行级标记带源版本摘要，实际保存后若内容已改变，明确拒绝旧入口。
+在「Scala 执行策略」中选 Auto、Pure sbt runMain（新默认）或 Scala CLI。显式 Auto 在当前工作区中寻找文件所属的最近 build.sbt；原有 Scala/sbt 项目继续自动获得行级 **Run** 与 **Run + Args** 标记。点击某个入口运行该入口；当前文件只有一个入口时顶部 Run 直接运行，有多个入口时出现原生 Windows 选择菜单（或可配置终端编号）。支持 Scala 2/3 顶层 object extends App、object 中标准 main(args: Array[String])，以及 0.16.0 支持的 Scala 3 缩进语法和顶层 @main；不是完整 Scala 编译器，不承诺所有宏、复杂语法或语义解析；实际编译仍由 sbt 完成。切换为 Scala CLI 或其他模板会关闭 sbt 标记。可用配置包括 sbt 子工程 ID、默认主程序参数、临时 Windows UTF-8、终端选择。测试源目录自动切换 Test / runMain。行级标记带源版本摘要，实际保存后若内容已改变，明确拒绝旧入口。
 
 ## 自定义执行器
 
@@ -292,3 +298,9 @@ sbt 行级 Run、文件多入口、Discover、内置 sbt compile/test 及命名�
 GitHub 标准 Windows 2025 x64 runner 会直接运行同一 CI 发布 ZIP 中的 EXE，验证 Go 单测、JSON-RPC stdio、预装运行工具（Python/Node/Java/Go/GCC/G++/PowerShell/npm）和受控 sbt.bat/Maven wrapper。使用固定 SHA256 的官方 Winc 0.4.0 Windows x64 portable 执行 Native CLI 检查；不等价于真实 Winc GUI、交互式 ConPTY 或 ARM64 运行验证。
 
 Windows 重定向 stdout/stderr 时，Python 3.12 的默认 ANSI 编码可能无法打印中文：启用默认「Windows UTF-8 终端输出」后只给 Python 子进程设置 PYTHONUTF8=1 和 PYTHONIOENCODING=utf-8，不修改系统或其他语言的环境变量；关闭时保留原环境。Java 的 UTF-8 输出与 launcher 命令行参数编码是两个问题：某些 Windows JDK 会在 JVM 启动前将当前 ANSI 代码页无法表示的路径/参数替换为问号（例如英语系统 CP1252 中的中文）。插件检测到这种可能的丢失时给出提示，不改变系统区域设置、不替换用户参数；建议用 ASCII 路径/参数，或自行选择已实际验证支持所需 Unicode 的 JDK。真实 Java 失败用直接 java.exe 进行对照而不是假定是插件造成的。
+
+## 1.0 验收与维护边界
+
+核心功能有限：文件 Run/Stop、右键临时参数、独立脚本选区、自定义扩展命令及工作目录、纯 sbt 单/多入口运行。高级功能仅保留兼容，不再扩展项目任务系统、后台构建或语言服务器。此版本是 1.0 收敛验收候选，并非已完成 Windows Winc GUI 验收的最终 1.0。
+
+Windows 三分钟验收：原位 ZIP 更新后确认顶部只有 Run/Stop；选中一行 Python 代码用选区运行，右键带参数测试含空格值；打开 SpinalHDL 工程点击已有 Scala 行 Run 或顶部 Run，确认多个入口选择、参数及 Stop；在插件设置开启高级菜单，确认旧项目/历史/配置出现，关闭后恢复简洁且配置值保持。没有实际下载或安装运行时，未配置工具应提示缺失。验收完成后冻结功能，进入缺陷修复和必要的正式 Winc API 兼容维护。

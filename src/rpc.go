@@ -64,7 +64,7 @@ type runSettings struct {
 }
 
 func decodeSettings(raw json.RawMessage) runSettings {
-	s := runSettings{ForceUTF8: true, DefaultProfile: "auto", ScalaProfile: "auto", WorkingDirectory: "file"}
+	s := runSettings{ForceUTF8: true, DefaultProfile: "auto", ScalaProfile: "scala-sbt", WorkingDirectory: "file"}
 	if len(raw) > 0 {
 		_ = json.Unmarshal(raw, &s)
 	}

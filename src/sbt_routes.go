@@ -138,7 +138,7 @@ func (s runSettings) sbtRoute(workspace, at string) (sbtRoute, error) {
 		return sbtRoute{}, e
 	}
 	if root == "" {
-		return sbtRoute{}, errors.New("no safe build.sbt in this workspace")
+		return sbtRoute{}, errors.New("no safe build.sbt in this workspace; open an sbt project, or explicitly select Scala CLI for standalone Scala files (requires an installed Scala CLI)")
 	}
 	if !underRoot(workspace, at) {
 		return sbtRoute{}, errors.New("source outside workspace")
