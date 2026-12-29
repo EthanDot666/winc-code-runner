@@ -138,20 +138,27 @@ func (s runSettings) configuredPlan(id, file string, selection bool) ([][]string
 
 		return n.Steps, languageOverride{Args: n.Args, Cwd: n.Cwd, Directory: n.Directory}, nil
 	}
-	steps, e := genericSteps(id, file, func() string {
-		if id == "custom" {
-			return s.CustomExecutors
-		}
-		return ""
-	}(), selection)
-	if e != nil {
-		return nil, v, e
-	}
+	var e error
 	if id != "custom" {
 		v, e = selectedOverride(s.LanguageOverrides, id)
+		if e != nil {
+			return nil, v, e
+		}
 	}
-	if e != nil {
-		return nil, v, e
+	var steps [][]string
+	if id == "python" && v.Tool != "" {
+		// An explicitly chosen interpreter must work without auto-discovery.
+		steps = [][]string{{v.Tool, "-u", "${file}", "${args}"}}
+	} else {
+		steps, e = genericSteps(id, file, func() string {
+			if id == "custom" {
+				return s.CustomExecutors
+			}
+			return ""
+		}(), selection)
+		if e != nil {
+			return nil, v, e
+		}
 	}
 	switch id {
 	case "c":

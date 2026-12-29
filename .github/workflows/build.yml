@@ -43,6 +43,7 @@ jobs:
           python3 tests/tool_args_integration.py bin/winc-code-runner
           python3 tests/file_rules_integration.py bin/winc-code-runner
           python3 tests/runner_integration.py bin/winc-code-runner
+          python3 tests/python_discovery_integration.py bin/winc-code-runner
           python3 tests/project_integration.py bin/winc-code-runner
           python3 tests/project_options_integration.py bin/winc-code-runner
           python3 tests/diagnostic_integration.py bin/winc-code-runner
@@ -103,6 +104,8 @@ jobs:
         shell: pwsh
         run: |
           python -X utf8 tests/windows_integration.py "dist/native test/bin/winc-code-runner.exe"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -X utf8 tests/python_discovery_integration.py "dist/native test/bin/winc-code-runner.exe"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -X utf8 tests/project_options_integration.py "dist/native test/bin/winc-code-runner.exe"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

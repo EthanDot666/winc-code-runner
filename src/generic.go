@@ -265,12 +265,6 @@ func chooseTool(names ...string) string {
 	}
 	return names[0]
 }
-func pythonTool() string {
-	if runtime.GOOS == "windows" {
-		return chooseTool("python", "python3", "py")
-	}
-	return chooseTool("python3", "python")
-}
 func powershellTool() string {
 	if runtime.GOOS == "windows" {
 		return chooseTool("pwsh", "powershell.exe")
@@ -289,7 +283,11 @@ func builtInPlan(id string, selection bool) ([][]string, error) {
 	}
 	switch id {
 	case "python":
-		return [][]string{{pythonTool(), "-u", file, "${args}"}}, nil
+		tool, e := pythonTool()
+		if e != nil {
+			return nil, e
+		}
+		return [][]string{{tool, "-u", file, "${args}"}}, nil
 	case "javascript":
 		return [][]string{{"node", file, "${args}"}}, nil
 	case "typescript":

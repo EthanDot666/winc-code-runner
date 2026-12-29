@@ -294,7 +294,11 @@ func (h *rpcHost) checkTools(p actionParams) error {
 		}
 		steps, v, e := s.configuredPlan(p.ID, file, false)
 		if e != nil {
-			items = append(items, toolRow(p.Label+" · CONFIG ERROR", e.Error()))
+			status := "CONFIG ERROR"
+			if errors.Is(e, errPythonMissing) {
+				status = "MISSING"
+			}
+			items = append(items, toolRow(p.Label+" · "+status, e.Error()))
 			continue
 		}
 		items = append(items, probePlan(p.Label, steps, v, s, root, file)...)

@@ -31,6 +31,18 @@
 - **Show sbt Main Classes**：Scala 文件的右键菜单，与 `show Compile / discoveredMainClasses` 一样。
 - 通过 Winc 的「主进程 action」原生启动程序，支持自行绑定快捷键；默认不占用 Vim 或编辑器快捷键。
 
+### Python（Windows / Conda 和虚拟环境）
+
+新启动 Winc 从已激活的环境真正继承的 `VIRTUAL_ENV` 优先于 `CONDA_PREFIX`，随后按其 PATH 目录顺序查找 Python。自动查找不会执行探测命令、扫描安装目录或更改 PATH。Windows App Installer 的 Store 跳转占位与真正安装的 Store Python 都可能是零字节 AppExecLink；仅认可已知安装的 Store Python runtime 元数据，无法明确识别的别名（包含安装管理器）不自动运行。普通已安装可执行文件不受此限制。找不到时提示而不是启动 Store。
+
+如果 Winc 没有继承你当前 shell 的环境（例如打开目录请求被转交给已经运行的 Winc），在你希望使用的 PowerShell/Conda 环境中运行 `python -c "import sys; print(sys.executable)"` 查找实际解释器。完全退出 Winc 后由该环境重新启动；或在插件设置打开「高级设置和菜单」，在「语言级运行设置 / Language overrides JSON」中使用实际路径，例如：
+
+```json
+{"python":{"tool":"D:/Miniconda3/python.exe"}}
+```
+
+显式配置始终优先并保持原样，不进行自动查找。预览、选区运行及历史重跑使用当次计划中的同一个解释器绝对路径；若终端和插件的环境不同，不会因此换成另一 Python。
+
 ## 按文件名 / 路径自动选模板（0.10.0）
 
 在插件设置中的「文件匹配模板」填入有序 JSON 数组（最多 64 条、总计 32 KiB）。在 Auto 模式时，首条有效且匹配的规则确定该文件运行模板；也可指向命名模板，例如：
