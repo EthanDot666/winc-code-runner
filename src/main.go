@@ -196,7 +196,7 @@ func run() error {
 	launchers := launcherConfig{*sbtExecutable, *sbtJavaHome, *projectExecutables}
 	execution.summary = *summary && (*mode == "run" || *mode == "generic" || *mode == "project" || *mode == "discover" || *mode == "named-project")
 	if *version {
-		fmt.Println("Winc Code Runner 0.19.0")
+		fmt.Println("Winc Code Runner 0.19.1")
 		return nil
 	}
 	if *mode == "rpc" {

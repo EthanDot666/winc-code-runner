@@ -4,11 +4,11 @@
 
 ## 安装 / Installation
 
-从 Release 下载 `winc-code-runner-0.19.0.zip`，在 Winc 设置 → 插件 → 从 ZIP 安装。支持 Windows x64 与 Linux x64；外部编译器、解释器和 sbt 由用户自行安装并在 PATH 可见。插件不会下载工具，也不会随文件打开自动执行源代码。
+从 Release 下载 `winc-code-runner-0.19.1.zip`，在 Winc 设置 → 插件 → 从 ZIP 安装。支持 Windows x64 与 Linux x64；外部编译器、解释器和 sbt 由用户自行安装并在 PATH 可见。插件不会下载工具，也不会随文件打开自动执行源代码。
 
 原插件 `dot.sbt-file-run` 的内部 ID **刻意保留**，可原位更新 0.2.0，原有 sbt 子项目、参数、终端选择、UTF-8 设置保持原 key；显示名改为 Winc Code Runner，仓库名为 winc-code-runner。关闭旧的额外 Scala 运行插件可避免工具栏重复。安装时 Winc 会要求进程和文件权限，因为实际执行用户选择的语言工具并保存/读取源文件；权限不等于沙箱，**只运行你信任的代码与自定义命令**。
 
-## 快速使用（0.19.0 / 1.0 验收候选）
+## 快速使用（0.19.1 / 1.0 验收候选）
 
 默认工具栏只有 **Run** 和 **Stop**。右键源文件或标签可运行、带参数运行；选中独立脚本片段后使用选区菜单中的 Run Selected Script。默认 Auto 按文件扩展名选语言，Scala 新默认是纯 sbt，使用所选 sbt/JDK 路径或系统已有工具。不在 sbt 工程时明确提示；独立 Scala 文件可在 Scala 策略选择 Scala CLI 或显式 Auto（只使用已有工具，不自动安装）。
 
